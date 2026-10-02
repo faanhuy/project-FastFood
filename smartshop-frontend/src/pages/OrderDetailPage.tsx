@@ -35,25 +35,51 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    const loadData = async () => {
-      try {
-        const orderData = await orderService.getOrderById(id);
-        setOrder(orderData);
+    let cancelled = false;
 
-        // Check if there's an existing return request for this order
-        const returnRequests = await returnRequestService.getMyReturnRequests();
-        const existingReturn = returnRequests.find((r) => r.orderId === id);
-        if (existingReturn) {
-          setExistingReturnRequest(existingReturn);
+    // A just-placed order can miss the first read (read-after-write); retry a few times.
+    const fetchOrderWithRetry = async (attempts = 3, delayMs = 500): Promise<OrderDto> => {
+      for (let i = 0; ; i++) {
+        try {
+          return await orderService.getOrderById(id);
+        } catch (err: any) {
+          // Don't retry on rate-limit/auth errors — only transient misses.
+          const status = err?.response?.status;
+          if (status === 429 || status === 401 || i >= attempts - 1) throw err;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
+      }
+    };
+
+    const loadData = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const orderData = await fetchOrderWithRetry();
+        if (cancelled) return;
+        setOrder(orderData);
       } catch {
-        setError(t('orderNotFound'));
+        if (!cancelled) setError(t('orderNotFound'));
+        return;
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
+      }
+
+      // Secondary — a failure here must not hide the order.
+      try {
+        const returnRequests = await returnRequestService.getMyReturnRequests();
+        if (cancelled) return;
+        const existingReturn = returnRequests.find((r) => r.orderId === id);
+        if (existingReturn) setExistingReturnRequest(existingReturn);
+      } catch {
+        // ignore
       }
     };
 
     loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleRetryPayment = async () => {

@@ -8,8 +8,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Protobuf Include="..\Shared\SmartShop.Contracts\Protos\inventory.proto"
-              GrpcServices="Client" Link="Protos\inventory.proto" />
+    <Protobuf Include="..\Shared\SmartShop.Contracts\Protos\inventory.proto" GrpcServices="Client" Link="Protos\inventory.proto" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,11 +24,14 @@
     <PackageReference Include="MailKit" Version="4.16.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
     <PackageReference Include="Microsoft.SemanticKernel" Version="1.74.0" />
+    <PackageReference Include="Polly.Core" Version="8.8.0" />
     <PackageReference Include="StackExchange.Redis" Version="2.12.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.11" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <!-- Native libSkiaSharp cho runtime Linux (Debian/glibc trong Docker aspnet:8.0); NoDependencies vì không render chữ -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
     <PackageReference Include="QuestPDF" Version="2025.5.0" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="8.0.11" />
   </ItemGroup>

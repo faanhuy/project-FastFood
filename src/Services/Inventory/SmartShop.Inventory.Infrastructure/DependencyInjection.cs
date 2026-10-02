@@ -22,6 +22,7 @@ public static class DependencyInjection
 
         services.AddScoped<IInventoryItemRepository, InventoryItemRepository>();
         services.AddScoped<IStockReservationRepository, StockReservationRepository>();
+        services.AddScoped<IProcessedIntegrationEventRepository, ProcessedIntegrationEventRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<InventorySeeder>();
 

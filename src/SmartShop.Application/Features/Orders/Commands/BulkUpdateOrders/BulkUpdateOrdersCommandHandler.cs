@@ -1,15 +1,25 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Features.Common;
 using SmartShop.Application.Interfaces;
+using SmartShop.Contracts.Events;
 using SmartShop.Domain.Common.Exceptions;
+using SmartShop.Domain.Entities;
 using SmartShop.Domain.Enums;
 using SmartShop.Domain.Interfaces;
+using System.Text.Json;
 
 namespace SmartShop.Application.Features.Orders.Commands.BulkUpdateOrders;
 
 public class BulkUpdateOrdersCommandHandler(
     IOrderRepository repository,
-    IUnitOfWork unitOfWork
+    IOrderStockRestorer orderStockRestorer,
+    IInventoryClient inventoryClient,
+    IOutboxRepository outboxRepository,
+    IUserRepository userRepository,
+    IUnitOfWork unitOfWork,
+    ILogger<BulkUpdateOrdersCommandHandler> logger
 ) : IRequestHandler<BulkUpdateOrdersCommand, BulkActionResult>
 {
     public async Task<BulkActionResult> Handle(BulkUpdateOrdersCommand request, CancellationToken cancellationToken)
@@ -21,6 +31,7 @@ public class BulkUpdateOrdersCommandHandler(
         var orders = await repository.GetByIdsAsync(request.OrderIds, cancellationToken);
         var errors = new List<BulkItemError>();
         var succeeded = 0;
+        var deliveredIds = new List<Guid>();
 
         foreach (var id in request.OrderIds)
         {
@@ -46,10 +57,14 @@ public class BulkUpdateOrdersCommandHandler(
                     case "deliver":
                         order.UpdateStatus(OrderStatus.Delivered);
                         order.SetDeliveredAt(DateTime.UtcNow);
+                        deliveredIds.Add(order.Id);
                         succeeded++;
                         break;
                     case "cancel":
+                        // Cancel() tự chặn đơn đã Shipped/Delivered → tới đây đơn chắc chắn còn pre-shipped,
+                        // reservation vẫn Reserved nên trả tồn Core + nhả giữ chỗ là hợp lệ.
                         order.Cancel();
+                        await ReleaseStockForCancelledAsync(order, cancellationToken);
                         succeeded++;
                         break;
                     default:
@@ -64,6 +79,45 @@ public class BulkUpdateOrdersCommandHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Chốt giữ chỗ cho các đơn vừa chuyển sang Delivered (cùng cơ chế UpdateOrderStatusCommandHandler).
+        // Best-effort + idempotent theo orderId: Inventory lỗi không làm hỏng trạng thái đã lưu.
+        foreach (var deliveredId in deliveredIds)
+        {
+            try
+            {
+                await inventoryClient.ConfirmStockAsync(deliveredId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "Bulk deliver {OrderId}: confirm stock failed (reservation stays, will reconcile).",
+                    deliveredId);
+            }
+        }
+
         return new BulkActionResult(succeeded, errors.Count, errors);
+    }
+
+    // Trả tồn Core + phát OrderCancelledIntegrationEvent qua Outbox để Inventory release reservation.
+    private async Task ReleaseStockForCancelledAsync(Order order, CancellationToken ct)
+    {
+        await orderStockRestorer.RestoreCoreStockAsync(order, ct);
+
+        var user = await userRepository.GetByIdAsync(order.UserId, ct);
+        var cancelledEvent = new OrderCancelledIntegrationEvent(
+            OrderId: order.Id,
+            UserId: order.UserId,
+            UserEmail: user?.Email,
+            UserName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+            OccurredAt: DateTime.UtcNow);
+
+        await outboxRepository.AddAsync(
+            OutboxMessage.Create(
+                nameof(OrderCancelledIntegrationEvent),
+                order.Id.ToString(),
+                JsonSerializer.Serialize(cancelledEvent),
+                DateTime.UtcNow),
+            ct);
     }
 }

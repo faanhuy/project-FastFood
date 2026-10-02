@@ -1,4 +1,5 @@
 using MediatR;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -13,6 +14,7 @@ public class CancelStockReceiptCommandHandler(
     IStoreSizeInventoryRepository storeSizeInventoryRepo,
     IStoreInventoryRepository storeInventoryRepo,
     IProductSizeRepository productSizeRepo,
+    IStoreStockSyncEmitter stockSyncEmitter,
     IUnitOfWork uow)
     : IRequestHandler<CancelStockReceiptCommand, ApiResponse<StockReceiptDto>>
 {
@@ -23,6 +25,8 @@ public class CancelStockReceiptCommandHandler(
 
         if (receipt.Status == ReceiptStatus.Cancelled)
             throw new ConflictException("error.stock_receipt_already_cancelled", null);
+
+        var syncLines = new List<StoreStockSyncLine>();
 
         if (receipt.Status == ReceiptStatus.Completed)
         {
@@ -40,12 +44,19 @@ public class CancelStockReceiptCommandHandler(
                     {
                         sizeInventory.SetQuantity(sizeInventory.Quantity - item.Quantity);
                         storeSizeInventoryRepo.Update(sizeInventory);
+                        syncLines.Add(new StoreStockSyncLine(
+                            receipt.StoreId, item.ProductId, productSizeId, sizeInventory.Quantity));
                     }
                 }
 
-                await DecreaseStoreInventoryAsync(receipt.StoreId, item.ProductId, item.Quantity, ct);
+                var productQuantity = await DecreaseStoreInventoryAsync(
+                    receipt.StoreId, item.ProductId, item.Quantity, ct);
+                if (productQuantity.HasValue)
+                    syncLines.Add(new StoreStockSyncLine(receipt.StoreId, item.ProductId, null, productQuantity.Value));
             }
         }
+
+        await stockSyncEmitter.EmitAsync(syncLines, ct);
 
         receipt.Cancel();
         receiptRepo.Update(receipt);
@@ -69,15 +80,16 @@ public class CancelStockReceiptCommandHandler(
         return productSize.Id;
     }
 
-    private async Task DecreaseStoreInventoryAsync(
+    private async Task<int?> DecreaseStoreInventoryAsync(
         Guid storeId, Guid productId, int quantity, CancellationToken ct)
     {
         var inventory = await storeInventoryRepo.GetAsync(storeId, productId, ct);
 
         if (inventory is null)
-            return;
+            return null;
 
         inventory.SetQuantity(inventory.Quantity - quantity);
         storeInventoryRepo.Update(inventory);
+        return inventory.Quantity;
     }
 }

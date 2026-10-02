@@ -29,6 +29,13 @@ public class InventoryItemRepository(InventoryDbContext context) : IInventoryIte
             .ToList();
     }
 
+    public Task<List<InventoryItem>> GetByStoreAndProductsAsync(
+        Guid storeId, IReadOnlyCollection<Guid> productIds, CancellationToken ct = default)
+        => context.InventoryItems
+            .AsNoTracking()
+            .Where(i => i.StoreId == storeId && productIds.Contains(i.ProductId))
+            .ToListAsync(ct);
+
     public async Task AddAsync(InventoryItem item, CancellationToken ct = default)
         => await context.InventoryItems.AddAsync(item, ct);
 }

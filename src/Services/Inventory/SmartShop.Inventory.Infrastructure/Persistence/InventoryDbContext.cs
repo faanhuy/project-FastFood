@@ -8,6 +8,7 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
 {
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
+    public DbSet<ProcessedIntegrationEvent> ProcessedIntegrationEvents => Set<ProcessedIntegrationEvent>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

@@ -1,4 +1,5 @@
 using MediatR;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -13,6 +14,7 @@ public class CompleteStockReceiptCommandHandler(
     IStoreSizeInventoryRepository storeSizeInventoryRepo,
     IStoreInventoryRepository storeInventoryRepo,
     IProductSizeRepository productSizeRepo,
+    IStoreStockSyncEmitter stockSyncEmitter,
     IUnitOfWork uow)
     : IRequestHandler<CompleteStockReceiptCommand, ApiResponse<StockReceiptDto>>
 {
@@ -34,6 +36,8 @@ public class CompleteStockReceiptCommandHandler(
                 Quantity = group.Sum(item => item.Quantity)
             });
 
+        var syncLines = new List<StoreStockSyncLine>();
+
         foreach (var item in sizedItems)
         {
             var productSizeId = await ResolveProductSizeIdAsync(
@@ -53,6 +57,9 @@ public class CompleteStockReceiptCommandHandler(
                 sizeInventory.SetQuantity(sizeInventory.Quantity + item.Quantity);
                 storeSizeInventoryRepo.Update(sizeInventory);
             }
+
+            syncLines.Add(new StoreStockSyncLine(
+                receipt.StoreId, item.ProductId, productSizeId, sizeInventory.Quantity));
         }
 
         var productQuantities = receipt.Items
@@ -65,8 +72,11 @@ public class CompleteStockReceiptCommandHandler(
 
         foreach (var item in productQuantities)
         {
-            await IncreaseStoreInventoryAsync(receipt.StoreId, item.ProductId, item.Quantity, ct);
+            var productQuantity = await IncreaseStoreInventoryAsync(receipt.StoreId, item.ProductId, item.Quantity, ct);
+            syncLines.Add(new StoreStockSyncLine(receipt.StoreId, item.ProductId, null, productQuantity));
         }
+
+        await stockSyncEmitter.EmitAsync(syncLines, ct);
 
         receipt.Complete();
         receiptRepo.Update(receipt);
@@ -90,7 +100,7 @@ public class CompleteStockReceiptCommandHandler(
         return productSize.Id;
     }
 
-    private async Task IncreaseStoreInventoryAsync(
+    private async Task<int> IncreaseStoreInventoryAsync(
         Guid storeId, Guid productId, int quantity, CancellationToken ct)
     {
         var inventory = await storeInventoryRepo.GetAsync(storeId, productId, ct);
@@ -99,10 +109,11 @@ public class CompleteStockReceiptCommandHandler(
         {
             inventory = Domain.Entities.StoreInventory.Create(storeId, productId, quantity);
             await storeInventoryRepo.AddAsync(inventory, ct);
-            return;
+            return inventory.Quantity;
         }
 
         inventory.SetQuantity(inventory.Quantity + quantity);
         storeInventoryRepo.Update(inventory);
+        return inventory.Quantity;
     }
 }

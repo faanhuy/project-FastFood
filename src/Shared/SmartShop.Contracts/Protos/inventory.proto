@@ -9,6 +9,8 @@ service InventoryGrpc {
   rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
   rpc ConfirmStock (ConfirmStockRequest) returns (ConfirmStockResponse);
   rpc GetStockLevel (GetStockLevelRequest) returns (GetStockLevelResponse);
+  rpc GetProductLevelStock (GetProductLevelStockRequest) returns (GetProductLevelStockResponse);
+  rpc GetProductSizeStock (GetProductSizeStockRequest) returns (GetProductSizeStockResponse);
 }
 
 message StockItem {
@@ -43,3 +45,13 @@ message GetStockLevelRequest {
   optional string size_id = 3;
 }
 message GetStockLevelResponse { int32 available_quantity = 1; }
+
+// Đọc tồn cho storefront theo product. available_quantity là sellable; thiếu row = 0.
+message GetProductLevelStockRequest { string store_id = 1; repeated string product_ids = 2; }
+// Sản phẩm có size: tổng sellable các row size; không có row size: sellable của row không size.
+message ProductStock { string product_id = 1; int32 available_quantity = 2; }
+message GetProductLevelStockResponse { repeated ProductStock items = 1; }
+
+message GetProductSizeStockRequest { string store_id = 1; string product_id = 2; }
+message SizeStock { string size_id = 1; int32 available_quantity = 2; }
+message GetProductSizeStockResponse { repeated SizeStock items = 1; }

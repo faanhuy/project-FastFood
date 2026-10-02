@@ -375,7 +375,11 @@ export default function AdminOrderPage() {
                                   disabled={isBusy}
                                   className="text-xs border border-gray-200 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-50 disabled:cursor-not-allowed bg-white text-gray-600 cursor-pointer w-full"
                                 >
-                                  {ORDER_STATUSES.map((s) => (
+                                  {ORDER_STATUSES.filter((s) =>
+                                    // Mirror of backend transitions: active orders go forward or cancel; final states are locked
+                                    s.value === statusVal ||
+                                    (statusVal >= 1 && statusVal <= 4 && (s.value === 6 || (s.value > statusVal && s.value <= 5)))
+                                  ).map((s) => (
                                     <option key={s.value} value={s.value}>{s.label}</option>
                                   ))}
                                 </select>

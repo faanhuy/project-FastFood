@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Common.Utilities;
@@ -17,6 +16,12 @@ public class LocalFileStorageService(
 {
     private readonly string _fallbackBasePath = Path.Combine(env.WebRootPath, "uploads");
     private const string FallbackUrlPrefix = "/uploads";
+
+    private const int JpegQuality = 85;
+
+    // Linear + mipmap: chất lượng downscale cao, tương đương mặc định của thư viện ảnh trước đó
+    private static readonly SKSamplingOptions ResamplingOptions =
+        new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     public async Task<string> UploadAsync(
         Stream stream,
@@ -87,22 +92,74 @@ public class LocalFileStorageService(
         UploadCategoryConfig config,
         CancellationToken ct)
     {
+        // SkiaSharp decode là đồng bộ và cần stream seek được → đọc hết upload vào buffer trước
         source.Position = 0;
-        using var image = await Image.LoadAsync(source, ct);
+        using var buffer = new MemoryStream();
+        await source.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
 
-        if (config.ResizeWidth.HasValue)
+        ct.ThrowIfCancellationRequested();
+
+        using var original = SKBitmap.Decode(buffer)
+            ?? throw new InvalidOperationException("Unsupported or corrupt image file.");
+
+        using var resized = config.ResizeWidth.HasValue
+            ? ResizeImage(original, config.ResizeWidth.Value, config.ResizeHeight ?? 0)
+            : null;
+
+        var output = resized ?? original;
+
+        // Luôn lưu JPEG quality 85 để tiết kiệm dung lượng
+        using var image = SKImage.FromBitmap(output);
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
+
+        await using var fileStream = System.IO.File.Create(filePath);
+        await fileStream.WriteAsync(data.ToArray().AsMemory(), ct);
+    }
+
+    // Tái hiện hành vi resize của thư viện ảnh trước:
+    //  - có cả width & height → crop: phủ kín khung rồi cắt giữa về đúng width×height (phóng to nếu ảnh nhỏ hơn)
+    //  - chỉ có width         → giữ nguyên tỉ lệ theo chiều rộng, KHÔNG phóng to ảnh đã nhỏ hơn
+    private static SKBitmap ResizeImage(SKBitmap source, int targetWidth, int targetHeight)
+        => targetHeight > 0
+            ? ResizeCrop(source, targetWidth, targetHeight)
+            : ResizeToWidth(source, targetWidth);
+
+    private static SKBitmap ResizeToWidth(SKBitmap source, int targetWidth)
+    {
+        // Ảnh đã hẹp hơn mức tối đa → không phóng to để tránh làm mờ
+        if (source.Width <= targetWidth)
+            return source.Copy();
+
+        var ratio = (double)targetWidth / source.Width;
+        var height = Math.Max(1, (int)Math.Round(source.Height * ratio));
+
+        return source.Resize(new SKImageInfo(targetWidth, height), ResamplingOptions)
+            ?? throw new InvalidOperationException("Image resize failed.");
+    }
+
+    private static SKBitmap ResizeCrop(SKBitmap source, int targetWidth, int targetHeight)
+    {
+        // Scale sao cho ảnh phủ kín khung mục tiêu, phần thừa sẽ bị cắt giữa
+        var scale = Math.Max((double)targetWidth / source.Width, (double)targetHeight / source.Height);
+        var scaledWidth  = Math.Max(1, (int)Math.Round(source.Width * scale));
+        var scaledHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
+
+        using var scaled = source.Resize(new SKImageInfo(scaledWidth, scaledHeight), ResamplingOptions)
+            ?? throw new InvalidOperationException("Image resize failed.");
+
+        var cropLeft = (scaledWidth - targetWidth) / 2f;
+        var cropTop  = (scaledHeight - targetHeight) / 2f;
+
+        var result = new SKBitmap(targetWidth, targetHeight);
+        using (var canvas = new SKCanvas(result))
         {
-            var targetWidth = config.ResizeWidth.Value;
-            var targetHeight = config.ResizeHeight ?? 0;
-
-            image.Mutate(x => x.Resize(new ResizeOptions
-            {
-                Size = new Size(targetWidth, targetHeight),
-                Mode = targetHeight > 0 ? ResizeMode.Crop : ResizeMode.Max
-            }));
+            // JPEG không có alpha → nền trắng cho vùng trong suốt (nếu nguồn là PNG/WebP)
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(scaled, -cropLeft, -cropTop);
+            canvas.Flush();
         }
 
-        // Luôn save dưới dạng JPEG với quality 85 để tiết kiệm dung lượng
-        await image.SaveAsJpegAsync(filePath, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 85 }, ct);
+        return result;
     }
 }

@@ -1,6 +1,8 @@
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Features.Payments.Commands.ProcessVNPayCallback;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -15,10 +17,14 @@ public class ProcessVNPayCallbackCommandHandlerTests
     private readonly Mock<IOrderRepository> _orderRepo = new();
     private readonly Mock<IPaymentGateway> _paymentGateway = new();
     private readonly Mock<IOutboxRepository> _outboxRepo = new();
+    private readonly Mock<IUserRepository> _userRepo = new();
     private readonly Mock<IUnitOfWork> _uow = new();
+    private readonly Mock<IInventoryClient> _inventoryClient = new();
+    private readonly Mock<ILogger<ProcessVNPayCallbackCommandHandler>> _logger = new();
 
     private ProcessVNPayCallbackCommandHandler CreateHandler() =>
-        new(_orderRepo.Object, _paymentGateway.Object, _outboxRepo.Object, _uow.Object);
+        new(_orderRepo.Object, _paymentGateway.Object, _outboxRepo.Object, _userRepo.Object,
+            _uow.Object, _inventoryClient.Object, _logger.Object);
 
     private static ProcessVNPayCallbackCommand AnyCallback() =>
         new(new Dictionary<string, string> { ["vnp_ResponseCode"] = "00" });

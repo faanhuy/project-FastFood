@@ -6,6 +6,7 @@ using Microsoft.SemanticKernel.ChatCompletion;
 using Microsoft.SemanticKernel.Embeddings;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Application.Common.Interfaces;
+using System.Runtime.CompilerServices;
 
 namespace SmartShop.Infrastructure.Services;
 
@@ -107,6 +108,12 @@ public class SemanticKernelService : ISemanticKernelService
             _logger.LogWarning("OpenAI quota exceeded when generating description.");
             throw new ServiceUnavailableException("Dịch vụ AI tạm thời không khả dụng. Vui lòng nạp credits tại platform.openai.com.");
         }
+    }
+    public async IAsyncEnumerable<string> ChatStreamAsync(
+    string systemPrompt, string userMessage,
+    [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        yield return await ChatAsync(systemPrompt, userMessage, ct);
     }
 }
 #pragma warning restore CS0618

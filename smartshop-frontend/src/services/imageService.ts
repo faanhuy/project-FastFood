@@ -18,7 +18,7 @@ export const imageService = {
     return data.data.url; // relative path
   },
 
-  // Mới — dùng IFileStorageService với ImageSharp resize
+  // Dùng IFileStorageService (server tự resize/optimize ảnh)
   uploadProductImage: async (file: File): Promise<string> => {
     const form = new FormData();
     form.append('file', file);

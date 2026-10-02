@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace SmartShop.Application.Common.Interfaces;
 
 public interface ISemanticKernelService
@@ -28,4 +30,11 @@ public interface ISemanticKernelService
     /// Gọi LLM với system prompt + user message, dùng cho chatbot RAG.
     /// </summary>
     Task<string> ChatAsync(string systemPrompt, string userMessage, CancellationToken ct = default);
+    /// <summary>
+    /// Gọi LLM với system prompt + user message, trả về kết quả theo luồng.
+    /// Dùng cho chatbot RAG khi cần hiển thị kết quả từng phần.
+    /// </summary>
+    IAsyncEnumerable<string> ChatStreamAsync(
+        string systemPrompt, string userMessage,
+        CancellationToken ct = default);
 }

@@ -10,4 +10,5 @@ public static class EventTopics
     public const string OrderCancelled = "smartshop.order.cancelled";
     public const string PaymentCompleted = "smartshop.payment.completed";
     public const string PaymentFailed = "smartshop.payment.failed";
+    public const string StoreStockChanged = "smartshop.store.stock-changed";
 }

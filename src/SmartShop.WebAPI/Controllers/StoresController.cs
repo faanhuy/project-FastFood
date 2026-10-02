@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Features.Inventory.Commands.SetStoreSizeInventory;
 using SmartShop.Application.Features.Inventory.Commands.UpdateStoreInventory;
@@ -11,15 +12,13 @@ using SmartShop.Application.Features.Stores.Commands.UpdateStore;
 using SmartShop.Application.Features.Stores.Queries.GetAllStoresAdmin;
 using SmartShop.Application.Features.Stores.Queries.GetStoreById;
 using SmartShop.Application.Features.Stores.Queries.GetStores;
-using SmartShop.Domain.Interfaces;
 
 namespace SmartShop.WebAPI.Controllers;
 
 [ApiController]
 public class StoresController(
     IMediator mediator,
-    IStoreInventoryRepository inventoryRepository,
-    IStoreSizeInventoryRepository sizeInventoryRepository) : ControllerBase
+    IInventoryClient inventoryClient) : ControllerBase
 {
     // ── Public endpoints ──────────────────────────────────────────────────
 
@@ -46,8 +45,8 @@ public class StoresController(
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<StockDto>>> GetStock(Guid storeId, Guid productId, CancellationToken ct)
     {
-        var inventory = await inventoryRepository.GetByStoreAndProductAsync(storeId, productId, ct);
-        var quantity = inventory?.Quantity ?? 0;
+        var levels = await inventoryClient.GetProductLevelStockAsync(storeId, [productId], ct);
+        var quantity = levels.GetValueOrDefault(productId);
         return Ok(ApiResponse<StockDto>.Ok(new StockDto(productId, storeId, quantity)));
     }
 
@@ -57,10 +56,9 @@ public class StoresController(
     public async Task<ActionResult<ApiResponse<List<SizeStockDto>>>> GetSizeStock(
         Guid storeId, Guid productId, CancellationToken ct)
     {
-        var inventories = await sizeInventoryRepository.GetByProductIdAsync(productId, ct);
-        var result = inventories
-            .Where(i => i.StoreId == storeId)
-            .Select(i => new SizeStockDto(productId, storeId, i.SizeId, i.Quantity))
+        var sizes = await inventoryClient.GetProductSizeStockAsync(storeId, productId, ct);
+        var result = sizes
+            .Select(s => new SizeStockDto(productId, storeId, s.SizeId, s.AvailableQuantity))
             .ToList();
 
         return Ok(ApiResponse<List<SizeStockDto>>.Ok(result));
@@ -78,15 +76,11 @@ public class StoresController(
         if (productIds.Count > 100)
             return BadRequest(ApiResponse<Dictionary<string, int>>.Fail("Cannot query more than 100 products at once."));
 
-        var inventories = await inventoryRepository.GetByStoreAndProductsAsync(storeId, productIds, ct);
-        var inventoryDict = inventories.ToDictionary(i => i.ProductId.ToString("d").ToLower(), i => i.Quantity);
+        var levels = await inventoryClient.GetProductLevelStockAsync(storeId, productIds.Distinct().ToList(), ct);
 
         var result = new Dictionary<string, int>();
         foreach (var productId in productIds)
-        {
-            var key = productId.ToString("d").ToLower();
-            result[key] = inventoryDict.TryGetValue(key, out var qty) ? qty : 0;
-        }
+            result[productId.ToString("d").ToLower()] = levels.GetValueOrDefault(productId);
 
         return Ok(ApiResponse<Dictionary<string, int>>.Ok(result));
     }

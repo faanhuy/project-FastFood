@@ -15,6 +15,17 @@ public interface IInventoryClient
     Task ConfirmStockAsync(Guid orderId, CancellationToken ct = default);
 
     Task<int> GetStockLevelAsync(Guid productId, Guid storeId, Guid? sizeId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tồn có thể bán (sellable) cấp sản phẩm tại 1 cửa hàng cho storefront. Sản phẩm có size trả tổng các size.
+    /// Sản phẩm chưa có dòng tồn nào trả 0 (không ném NotFound).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, int>> GetProductLevelStockAsync(
+        Guid storeId, IReadOnlyList<Guid> productIds, CancellationToken ct = default);
+
+    /// <summary>Tồn có thể bán theo từng size (SizeId = ProductSize.Id) của 1 sản phẩm tại 1 cửa hàng.</summary>
+    Task<IReadOnlyList<(Guid SizeId, int AvailableQuantity)>> GetProductSizeStockAsync(
+        Guid storeId, Guid productId, CancellationToken ct = default);
 }
 
 public record InventoryStockLine(Guid ProductId, Guid StoreId, Guid? SizeId, int Quantity);

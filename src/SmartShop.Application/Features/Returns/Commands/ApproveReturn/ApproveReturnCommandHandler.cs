@@ -17,6 +17,7 @@ public class ApproveReturnCommandHandler(
     IOrderRepository orderRepository,
     IStoreInventoryRepository storeInventoryRepository,
     IStoreSizeInventoryRepository storeSizeInventoryRepository,
+    IStoreStockSyncEmitter stockSyncEmitter,
     INotificationRepository notificationRepository,
     IUserRepository userRepository,
     INotificationHubService hubService,
@@ -47,7 +48,8 @@ public class ApproveReturnCommandHandler(
         order.UpdateStatus(OrderStatus.Returned);
 
         // Restore stock for all items in the order
-        await RestoreStock(order, cancellationToken);
+        var restoredStock = await RestoreStock(order, cancellationToken);
+        await stockSyncEmitter.EmitAsync(restoredStock, cancellationToken);
 
         returnRequestRepository.Update(returnRequest);
 
@@ -98,7 +100,7 @@ public class ApproveReturnCommandHandler(
         return ReturnRequestMapper.ToDto(returnRequest, order.Id.ToString());
     }
 
-    private async Task RestoreStock(
+    private async Task<List<StoreStockSyncLine>> RestoreStock(
         Order order,
         CancellationToken cancellationToken)
     {
@@ -131,6 +133,9 @@ public class ApproveReturnCommandHandler(
                 .ToDictionary(i => i.SizeId)
             : new Dictionary<Guid, StoreSizeInventory>();
 
+        var touchedProductIds = new HashSet<Guid>();
+        var touchedSizeIds = new HashSet<Guid>();
+
         // Restore product items stock
         foreach (var item in productItems)
         {
@@ -138,15 +143,24 @@ public class ApproveReturnCommandHandler(
             if (item.SizeId.HasValue)
             {
                 if (sizeInventories.TryGetValue(item.SizeId.Value, out var sizeInv))
+                {
                     sizeInv.RestoreStock(item.Quantity);
+                    touchedSizeIds.Add(item.SizeId.Value);
+                }
 
                 if (inventories.TryGetValue(pid, out var inv))
+                {
                     inv.RestoreStock(item.Quantity);
+                    touchedProductIds.Add(pid);
+                }
             }
             else
             {
                 if (inventories.TryGetValue(pid, out var inv))
+                {
                     inv.RestoreStock(item.Quantity);
+                    touchedProductIds.Add(pid);
+                }
             }
         }
 
@@ -158,17 +172,35 @@ public class ApproveReturnCommandHandler(
                 if (component.SizeId.HasValue)
                 {
                     if (sizeInventories.TryGetValue(component.SizeId.Value, out var sizeInv))
+                    {
                         sizeInv.RestoreStock(component.TotalQuantity);
+                        touchedSizeIds.Add(component.SizeId.Value);
+                    }
 
                     if (inventories.TryGetValue(component.ProductId, out var inv))
+                    {
                         inv.RestoreStock(component.TotalQuantity);
+                        touchedProductIds.Add(component.ProductId);
+                    }
                 }
                 else
                 {
                     if (inventories.TryGetValue(component.ProductId, out var inv))
+                    {
                         inv.RestoreStock(component.TotalQuantity);
+                        touchedProductIds.Add(component.ProductId);
+                    }
                 }
             }
         }
+
+        // Chỉ đồng bộ các dòng thật sự được hoàn để Inventory thấy số lượng sau hoàn hàng.
+        var syncLines = new List<StoreStockSyncLine>();
+        syncLines.AddRange(touchedProductIds.Select(pid =>
+            new StoreStockSyncLine(storeId, pid, null, inventories[pid].Quantity)));
+        syncLines.AddRange(touchedSizeIds.Select(sid =>
+            new StoreStockSyncLine(storeId, sizeInventories[sid].ProductId, sid, sizeInventories[sid].Quantity)));
+
+        return syncLines;
     }
 }

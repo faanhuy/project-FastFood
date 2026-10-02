@@ -1,4 +1,5 @@
 using MediatR;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -12,6 +13,7 @@ public class SetStoreSizeInventoryCommandHandler(
     IProductSizeRepository productSizeRepository,
     IStoreSizeInventoryRepository storeSizeInventoryRepository,
     IStoreInventoryRepository storeInventoryRepository,
+    IStoreStockSyncEmitter stockSyncEmitter,
     IUnitOfWork unitOfWork)
     : IRequestHandler<SetStoreSizeInventoryCommand, ApiResponse<bool>>
 {
@@ -43,22 +45,33 @@ public class SetStoreSizeInventoryCommandHandler(
             storeSizeInventoryRepository.Update(inventory);
         }
 
-        await AdjustStoreInventoryAsync(
+        var productQuantity = await AdjustStoreInventoryAsync(
             request.StoreId,
             request.ProductId,
             request.Quantity - previousQuantity,
             cancellationToken);
+
+        // Dòng size + dòng tổng của sản phẩm (nếu đổi) cùng đi trong 1 event để Inventory không thấy trạng thái lệch.
+        var syncLines = new List<StoreStockSyncLine>
+        {
+            new(request.StoreId, request.ProductId, request.SizeId, request.Quantity)
+        };
+        if (productQuantity.HasValue)
+            syncLines.Add(new(request.StoreId, request.ProductId, null, productQuantity.Value));
+
+        await stockSyncEmitter.EmitAsync(syncLines, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ApiResponse<bool>.Ok(true);
     }
 
-    private async Task AdjustStoreInventoryAsync(
+    /// <returns>Tồn cấp sản phẩm sau khi chỉnh; null khi không có thay đổi.</returns>
+    private async Task<int?> AdjustStoreInventoryAsync(
         Guid storeId, Guid productId, int delta, CancellationToken cancellationToken)
     {
         if (delta == 0)
-            return;
+            return null;
 
         var inventory = await storeInventoryRepository.GetAsync(storeId, productId, cancellationToken);
 
@@ -66,10 +79,11 @@ public class SetStoreSizeInventoryCommandHandler(
         {
             inventory = StoreInventory.Create(storeId, productId, Math.Max(0, delta));
             await storeInventoryRepository.AddAsync(inventory, cancellationToken);
-            return;
+            return inventory.Quantity;
         }
 
         inventory.SetQuantity(inventory.Quantity + delta);
         storeInventoryRepository.Update(inventory);
+        return inventory.Quantity;
     }
 }

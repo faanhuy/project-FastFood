@@ -1,10 +1,14 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Interfaces;
+using SmartShop.Contracts.Events;
 using SmartShop.Domain.Common.Exceptions;
+using SmartShop.Domain.Entities;
 using SmartShop.Domain.Enums;
 using SmartShop.Domain.Events;
 using SmartShop.Domain.Interfaces;
+using System.Text.Json;
 
 namespace SmartShop.Application.Features.Orders.Commands.UpdateOrderStatus;
 
@@ -14,8 +18,12 @@ public class UpdateOrderStatusCommandHandler(
     ICouponUsageRepository couponUsageRepository,
     IUserRepository userRepository,
     ILoyaltyService loyaltyService,
+    IOrderStockRestorer orderStockRestorer,
+    IInventoryClient inventoryClient,
+    IOutboxRepository outboxRepository,
     IUnitOfWork unitOfWork,
-    IMediator mediator
+    IMediator mediator,
+    ILogger<UpdateOrderStatusCommandHandler> logger
 ) : IRequestHandler<UpdateOrderStatusCommand, OrderDto>
 {
     public async Task<OrderDto> Handle(UpdateOrderStatusCommand request, CancellationToken cancellationToken)
@@ -25,10 +33,18 @@ public class UpdateOrderStatusCommandHandler(
 
         var previousStatus = order.Status;
 
+        // Returned/Refunded chỉ được tạo bởi luồng trả hàng/hoàn tiền (nhập lại kho + hoàn tiền đúng chỗ).
+        if (request.NewStatus is OrderStatus.Returned or OrderStatus.Refunded)
+            throw new ConflictException("error.order_status_transition_invalid", null);
+
+        // Load user một lần, dùng cho cả integration event (hủy đơn) lẫn domain event (notification).
+        var user = await userRepository.GetByIdAsync(order.UserId, cancellationToken);
+
+        var isCancelling = request.NewStatus == OrderStatus.Cancelled
+            && previousStatus != OrderStatus.Cancelled;
+
         // Hoàn lại coupon khi admin chuyển sang Cancelled
-        if (request.NewStatus == OrderStatus.Cancelled
-            && order.Status != OrderStatus.Cancelled
-            && !string.IsNullOrEmpty(order.CouponCode))
+        if (isCancelling && !string.IsNullOrEmpty(order.CouponCode))
         {
             var coupon = await couponRepository.GetByCodeAsync(order.CouponCode, cancellationToken);
             if (coupon is not null)
@@ -42,6 +58,30 @@ public class UpdateOrderStatusCommandHandler(
                 couponUsageRepository.Delete(usage);
         }
 
+        // Nhả giữ chỗ khi admin hủy đơn CHƯA giao thành công (Pending/Confirmed/Processing/Shipped): trả tồn
+        // Core + phát OrderCancelledIntegrationEvent để Inventory release reservation (ReleaseStock chỉ nhả
+        // reservation đang Reserved, đơn đã Confirmed sẽ bỏ qua nên an toàn cho mọi hình thức thanh toán).
+        // Đơn Delivered không hủy được (domain chặn), phải đi qua luồng trả hàng.
+        if (isCancelling && IsNotDelivered(previousStatus))
+        {
+            await orderStockRestorer.RestoreCoreStockAsync(order, cancellationToken);
+
+            var cancelledEvent = new OrderCancelledIntegrationEvent(
+                OrderId: order.Id,
+                UserId: order.UserId,
+                UserEmail: user?.Email,
+                UserName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+                OccurredAt: DateTime.UtcNow);
+
+            await outboxRepository.AddAsync(
+                OutboxMessage.Create(
+                    nameof(OrderCancelledIntegrationEvent),
+                    order.Id.ToString(),
+                    JsonSerializer.Serialize(cancelledEvent),
+                    DateTime.UtcNow),
+                cancellationToken);
+        }
+
         order.UpdateStatus(request.NewStatus);
 
         // Set DeliveredAt when status changes to Delivered
@@ -52,6 +92,25 @@ public class UpdateOrderStatusCommandHandler(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
+        // Chốt giữ chỗ khi giao hàng: COD không có callback thanh toán nên đây là lúc hàng thật sự
+        // rời kho được cam kết (giảm cả "đang giữ" lẫn tồn vật lý). VNPay đã confirm lúc trả tiền —
+        // ConfirmStock idempotent nên gọi lại chỉ là no-op. Best-effort + idempotent (theo orderId):
+        // Inventory chập chờn không được làm hỏng trạng thái đơn đã lưu, reservation sẽ reconcile sau.
+        if (request.NewStatus == OrderStatus.Delivered && previousStatus != OrderStatus.Delivered)
+        {
+            try
+            {
+                await inventoryClient.ConfirmStockAsync(order.Id, cancellationToken);
+                logger.LogInformation("Order {OrderId}: stock CONFIRMED on delivery.", order.Id);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "Order {OrderId}: confirm stock on delivery failed (reservation stays, will reconcile).",
+                    order.Id);
+            }
+        }
+
         // Hoàn lại điểm loyalty khi đơn đã giao bị chuyển sang Cancelled/Refunded/Returned
         if (previousStatus == OrderStatus.Delivered &&
             request.NewStatus != OrderStatus.Delivered)
@@ -60,7 +119,6 @@ public class UpdateOrderStatusCommandHandler(
         }
 
         // Publish event for email + SignalR notification
-        var user = await userRepository.GetByIdAsync(order.UserId, cancellationToken);
         if (user is not null)
         {
             await mediator.Publish(new OrderStatusChangedEvent(
@@ -94,4 +152,8 @@ public class UpdateOrderStatusCommandHandler(
             CreatedAt = order.CreatedAt
         };
     }
+
+    // Chưa giao thành công — giữ chỗ còn ở trạng thái Reserved (chỉ chốt khi Delivered) nên hủy thì nhả được.
+    private static bool IsNotDelivered(OrderStatus status) =>
+        status is OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped;
 }

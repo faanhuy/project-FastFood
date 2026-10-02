@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Application.Common.Interfaces;
+using System.Runtime.CompilerServices;
 
 namespace SmartShop.Infrastructure.Services;
 
@@ -75,7 +76,7 @@ public class GeminiAIService : ISemanticKernelService
                 }
 
                 var statusCode = (int)response.StatusCode;
-                var errorBody  = await response.Content.ReadAsStringAsync(ct);
+                var errorBody = await response.Content.ReadAsStringAsync(ct);
 
                 if (statusCode is 429 or 503)
                 {
@@ -113,9 +114,9 @@ public class GeminiAIService : ISemanticKernelService
         // Tất cả models đều thất bại
         var msg = lastError switch
         {
-            "quota"   => "Dịch vụ AI đã đạt giới hạn sử dụng hôm nay. Vui lòng thử lại vào ngày mai.",
+            "quota" => "Dịch vụ AI đã đạt giới hạn sử dụng hôm nay. Vui lòng thử lại vào ngày mai.",
             "overload" => "Dịch vụ AI đang quá tải. Vui lòng thử lại sau vài giây.",
-            _          => "Không thể kết nối đến dịch vụ AI. Vui lòng thử lại sau."
+            _ => "Không thể kết nối đến dịch vụ AI. Vui lòng thử lại sau."
         };
         throw new ServiceUnavailableException(msg);
     }
@@ -234,7 +235,7 @@ public class GeminiAIService : ISemanticKernelService
         var productList = candidates
             .Select(p => new
             {
-                id   = p.Id.ToString(),
+                id = p.Id.ToString(),
                 name = p.Name,
                 desc = p.Description.Length > 200 ? p.Description[..200] : p.Description
             })
@@ -333,5 +334,11 @@ public class GeminiAIService : ISemanticKernelService
             "Chỉ trả về nội dung mô tả, không có tiêu đề hay ghi chú thêm.";
 
         return await CallGeminiAsync(prompt, 512, ct);
+    }
+    public async IAsyncEnumerable<string> ChatStreamAsync(
+        string systemPrompt, string userMessage,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        yield return await ChatAsync(systemPrompt, userMessage, ct);
     }
 }

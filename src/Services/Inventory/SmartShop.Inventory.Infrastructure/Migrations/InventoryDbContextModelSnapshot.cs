@@ -92,6 +92,22 @@ namespace SmartShop.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SmartShop.Inventory.Domain.Entities.ProcessedIntegrationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_processed_integration_events");
+
+                    b.ToTable("processed_integration_events", (string)null);
+                });
+
             modelBuilder.Entity("SmartShop.Inventory.Domain.Entities.StockReservation", b =>
                 {
                     b.Property<Guid>("Id")

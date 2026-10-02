@@ -5,7 +5,6 @@ import type {
   ApproveReturnRequest,
   RejectReturnRequest,
 } from '@/types/returnRequest';
-import type { PagedResult } from '@/types/product';
 import { ReturnStatus, RETURN_REASON_INT, RETURN_STATUS_INT } from '@/types/returnRequest';
 import type { ApiResponse } from '@/types/auth';
 
@@ -23,13 +22,13 @@ const returnRequestService = {
     return data.data;
   },
 
-  // Admin
-  getAll: async (page = 1, pageSize = 20, status?: ReturnStatus): Promise<PagedResult<ReturnRequestDto>> => {
+  // Admin — BE trả mảng đầy đủ (không phân trang ở server).
+  getAll: async (status?: ReturnStatus): Promise<ReturnRequestDto[]> => {
     const statusInt = status ? RETURN_STATUS_INT[status] : undefined;
-    const { data } = await api.get<ApiResponse<PagedResult<ReturnRequestDto>>>('/admin/return-requests', {
-      params: { page, pageSize, ...(statusInt ? { status: statusInt } : {}) },
+    const { data } = await api.get<ApiResponse<ReturnRequestDto[]>>('/admin/return-requests', {
+      params: { ...(statusInt ? { status: statusInt } : {}) },
     });
-    return data.data;
+    return data.data ?? [];
   },
 
   approve: async (id: string, payload: ApproveReturnRequest): Promise<ReturnRequestDto> => {

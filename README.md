@@ -33,7 +33,7 @@ A full-stack food ordering & e-commerce platform built with .NET 8 Clean Archite
 **UX & Infrastructure**
 - **AI Search**: Semantic product search (Voyage AI embeddings)
 - **AI Recommendations**: Similar products via Claude API
-- **AI Description**: Auto-generate product descriptions (Groq llama-3.3-70b)
+- **AI Description**: Auto-generate product descriptions (Groq gpt-oss-120b)
 - **Real-time notifications**: SignalR
 - **Bilingual UI**: VI/EN via react-i18next + DB-driven backend messages
 - **PWA**: Installable on mobile/desktop
@@ -49,7 +49,7 @@ A full-stack food ordering & e-commerce platform built with .NET 8 Clean Archite
 | Frontend    | React 19, TypeScript, Vite, TailwindCSS, Zustand, SignalR          |
 | Auth        | JWT Bearer + Refresh Token Rotation, Google OAuth                   |
 | Payment     | VNPay (HMAC signature, sandbox & production)                        |
-| AI          | Groq (llama-3.3-70b), Voyage AI (voyage-3), Claude API             |
+| AI          | Groq (gpt-oss-120b), Voyage AI (voyage-3), Claude API             |
 | Testing     | xUnit, Moq, FluentAssertions, Coverlet — 65+ unit tests            |
 | CI/CD       | GitHub Actions, Docker multi-stage build, GHCR                     |
 

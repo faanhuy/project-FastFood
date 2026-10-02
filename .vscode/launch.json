@@ -2,43 +2,6 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug React Frontend",
-            "type": "chrome",
-            "request": "launch",
-            "url": "http://localhost:5173",
-            "webRoot": "${workspaceFolder}/smartshop-frontend",
-            "timeout": 30000,
-            "sourceMapPathOverrides": {
-                "/@fs/*": "/*"
-            }
-        },
-        {
-            "name": "Launch SmartShop WebAPI",
-            "type": "coreclr",
-            "request": "launch",
-            "preLaunchTask": "build-webapi",
-            "program": "${workspaceFolder}/src/SmartShop.WebAPI/bin/Debug/net8.0/SmartShop.WebAPI.dll",
-            "args": [],
-            "cwd": "${workspaceFolder}/src/SmartShop.WebAPI",
-            "launchSettingsProfile": "https",
-            "stopAtEntry": false,
-            "justMyCode": true,
-            "exceptionOptions": [
-                {
-                    "exceptionFilter": "all",
-                    "breakMode": "never"
-                }
-            ],
-            "serverReadyAction": {
-                "action": "openExternally",
-                "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
-                "uriFormat": "%s/swagger"
-            },
-            "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development"
-            }
-        },
-        {
             "name": "Launch Inventory Service",
             "type": "coreclr",
             "request": "launch",
@@ -51,6 +14,38 @@
             "justMyCode": true,
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development"
+            }
+        },
+        {
+            "name": "Launch Notification Service",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "prepare-notification",
+            "program": "${workspaceFolder}/src/Services/Notification/SmartShop.Notification.API/bin/Debug/net8.0/SmartShop.Notification.API.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/src/Services/Notification/SmartShop.Notification.API",
+            "launchSettingsProfile": "http",
+            "stopAtEntry": false,
+            "justMyCode": true,
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            }
+        },
+        {
+            "name": "Launch SmartShop Gateway",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build-gateway",
+            "program": "${workspaceFolder}/src/SmartShop.Gateway/bin/Debug/net8.0/SmartShop.Gateway.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/src/SmartShop.Gateway",
+            "launchSettingsProfile": "http",
+            "stopAtEntry": false,
+            "justMyCode": true,
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                // Khai báo URL tường minh (xem ghi chú ở Core): Gateway nghe http 5056, YARP reverse proxy route tới Core http://localhost:5284.
+                "ASPNETCORE_URLS": "http://localhost:5056"
             }
         },
         {
@@ -70,10 +65,19 @@
                 {
                     "exceptionFilter": "all",
                     "breakMode": "never"
+                },
+                {
+                    // UnauthorizedException/NotFound... được ExceptionHandlingMiddleware bắt → trả lỗi HTTP hợp lệ.
+                    // Chúng đi xuyên MediatR (ngoài "my code") nên bị Just-My-Code coi là user-unhandled → tắt để debugger không dừng.
+                    "exceptionFilter": "user-unhandled",
+                    "breakMode": "never"
                 }
             ],
             "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development"
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                // Khai báo URL tường minh: debugger không phải lúc nào cũng áp applicationUrl của launchSettingsProfile,
+                // khi đó Core chỉ nghe http 5284 → FE (VITE_API_URL=https://localhost:7046) và wait-for-core (chờ cổng 7046) đều hỏng.
+                "ASPNETCORE_URLS": "https://localhost:7046;http://localhost:5284"
             }
         },
         {
@@ -94,15 +98,22 @@
     ],
     "compounds": [
         {
-            "name": "Run Backend (Core + Inventory)",
-            "configurations": ["Launch Inventory Service", "Launch SmartShop WebAPI"],
+            "name": "Run Backend (Core + Inventory + Notification)",
+            "configurations": ["Launch Inventory Service", "Launch Notification Service", "Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway"],
             "preLaunchTask": "prepare-backend",
             "stopAll": true
         },
         {
             "name": "Run Full Stack (BE + FE)",
-            "configurations": ["Launch Inventory Service", "Launch SmartShop WebAPI (no browser)", "Debug React Frontend + Swagger"],
+            "configurations": ["Launch Inventory Service", "Launch Notification Service", "Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway", "Debug React Frontend + Swagger"],
             "preLaunchTask": "prepare-fullstack",
+            "stopAll": true
+        },
+        {
+            // Chỉ Core + FE, không chạy Inventory/Notification — các luồng gọi gRPC Inventory hoặc cần Kafka sẽ lỗi.
+            "name": "Run Core + FE",
+            "configurations": ["Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway", "Debug React Frontend + Swagger"],
+            "preLaunchTask": "prepare-core-fe",
             "stopAll": true
         }
     ]

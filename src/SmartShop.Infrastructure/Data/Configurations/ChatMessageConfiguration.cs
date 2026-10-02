@@ -10,6 +10,10 @@ public class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMessage>
     {
         builder.HasKey(m => m.Id);
 
+        // Id được entity tự sinh. Nếu để mặc định, EF coi tin nhắn mới tìm thấy qua
+        // navigation (đã có key) là dòng sẵn có rồi chạy UPDATE, gây lỗi concurrency.
+        builder.Property(m => m.Id).ValueGeneratedNever();
+
         builder.Property(m => m.Role)
             .IsRequired()
             .HasMaxLength(20);

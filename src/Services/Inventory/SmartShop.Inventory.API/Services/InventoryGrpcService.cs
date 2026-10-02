@@ -4,6 +4,8 @@ using SmartShop.Contracts.Grpc.Inventory;
 using SmartShop.Inventory.Application.Features.Stock.Commands.ConfirmStock;
 using SmartShop.Inventory.Application.Features.Stock.Commands.ReleaseStock;
 using SmartShop.Inventory.Application.Features.Stock.Commands.ReserveStock;
+using SmartShop.Inventory.Application.Features.Stock.Queries.GetProductLevelStock;
+using SmartShop.Inventory.Application.Features.Stock.Queries.GetProductSizeStock;
 using SmartShop.Inventory.Application.Features.Stock.Queries.GetStockLevel;
 
 namespace SmartShop.Inventory.API.Services;
@@ -78,6 +80,44 @@ public class InventoryGrpcService(IMediator mediator) : InventoryGrpc.InventoryG
             context.CancellationToken);
 
         return new GetStockLevelResponse { AvailableQuantity = level };
+    }
+
+    public override async Task<GetProductLevelStockResponse> GetProductLevelStock(
+        GetProductLevelStockRequest request, ServerCallContext context)
+    {
+        var levels = await mediator.Send(
+            new GetProductLevelStockQuery(
+                ParseGuid(request.StoreId, "store_id"),
+                request.ProductIds.Select(id => ParseGuid(id, "product_ids")).ToList()),
+            context.CancellationToken);
+
+        var response = new GetProductLevelStockResponse();
+        response.Items.AddRange(levels.Select(kv => new ProductStock
+        {
+            ProductId = kv.Key.ToString(),
+            AvailableQuantity = kv.Value
+        }));
+
+        return response;
+    }
+
+    public override async Task<GetProductSizeStockResponse> GetProductSizeStock(
+        GetProductSizeStockRequest request, ServerCallContext context)
+    {
+        var lines = await mediator.Send(
+            new GetProductSizeStockQuery(
+                ParseGuid(request.StoreId, "store_id"),
+                ParseGuid(request.ProductId, "product_id")),
+            context.CancellationToken);
+
+        var response = new GetProductSizeStockResponse();
+        response.Items.AddRange(lines.Select(l => new SizeStock
+        {
+            SizeId = l.SizeId.ToString(),
+            AvailableQuantity = l.Sellable
+        }));
+
+        return response;
     }
 
     private static Guid ParseGuid(string value, string field)

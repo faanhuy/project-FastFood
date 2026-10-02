@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderFlashSaleUsageRepository, OrderFlashSaleUsageRepository>();
         services.AddScoped<ILoyaltyRepository, LoyaltyRepository>();
         services.AddScoped<ILoyaltyService, LoyaltyService>();
+        services.AddScoped<IOrderStockRestorer, OrderStockRestorer>();
 
         // Kafka event backbone (Outbox pattern)
         services.AddScoped<IOutboxRepository, OutboxRepository>();
@@ -133,7 +134,7 @@ public static class DependencyInjection
         services.AddScoped<OrderArchiveJob>();
 
         // AI — chọn provider qua config "AI:Provider" (Groq | Gemini), mặc định Groq
-        // Groq: free 500K tokens/day, llama-3.3-70b, nhanh, hiểu tiếng Việt tốt
+        // Groq: free 500K tokens/day, gpt-oss-120b, nhanh, hiểu tiếng Việt tốt
         // Gemini: free 1M tokens/day, gemini-2.0-flash-lite, hiểu tiếng Việt tốt nhất
         var aiProvider = configuration.GetValue<string>("AI:Provider") ?? "Groq";
         services.AddHttpClient("Groq");

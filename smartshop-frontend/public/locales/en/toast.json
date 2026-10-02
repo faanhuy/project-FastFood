@@ -169,5 +169,7 @@
   "googleLoginSuccess": "Google sign-in successful",
   "googleLoginFailed": "Google sign-in failed",
   "healthLoadFailed": "Failed to load health status",
-  "healthRefreshed": "Health status refreshed"
+  "healthRefreshed": "Health status refreshed",
+  "chatFailed": "Could not send your message. Please try again.",
+  "chatInterrupted": "The reply was interrupted. Please try again."
 }

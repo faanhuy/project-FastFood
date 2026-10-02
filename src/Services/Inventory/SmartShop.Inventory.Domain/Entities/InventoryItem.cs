@@ -40,6 +40,14 @@ public class InventoryItem : BaseAuditableEntity
         };
     }
 
+    // Đồng bộ từ Core: Core chỉ biết số bán được, nên tồn vật lý = sellable + phần đang giữ chỗ.
+    // Cộng lại phần giữ chỗ để đơn đang chờ không mất chỗ và vẫn thỏa ràng buộc reserved <= available.
+    public void SetStockLevel(int sellable)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sellable);
+        QuantityAvailable = sellable + QuantityReserved;
+    }
+
     // Giữ chỗ: chưa trừ tồn vật lý, chỉ tăng QuantityReserved
     public void Reserve(int quantity)
     {

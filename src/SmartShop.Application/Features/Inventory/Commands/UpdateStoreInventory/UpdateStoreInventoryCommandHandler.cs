@@ -1,4 +1,5 @@
 using MediatR;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Features.Inventory.Queries.GetStoreInventory;
 using SmartShop.Application.Interfaces;
@@ -11,6 +12,7 @@ namespace SmartShop.Application.Features.Inventory.Commands.UpdateStoreInventory
 public class UpdateStoreInventoryCommandHandler(
     IStoreRepository storeRepository,
     IStoreInventoryRepository storeInventoryRepository,
+    IStoreStockSyncEmitter stockSyncEmitter,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateStoreInventoryCommand, ApiResponse<StoreInventoryDto>>
 {
@@ -32,6 +34,11 @@ public class UpdateStoreInventoryCommandHandler(
         {
             inventory.SetQuantity(request.Quantity);
         }
+
+        // Cùng transaction với thay đổi tồn: Inventory Service đọc tồn cho storefront nên phải nhận mức mới.
+        await stockSyncEmitter.EmitAsync(
+            [new StoreStockSyncLine(request.StoreId, request.ProductId, null, request.Quantity)],
+            cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

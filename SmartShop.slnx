@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/SmartShop.Application/SmartShop.Application.csproj" />
     <Project Path="src/SmartShop.Domain/SmartShop.Domain.csproj" />
+    <Project Path="src/SmartShop.Gateway/SmartShop.Gateway.csproj" />
     <Project Path="src/SmartShop.Infrastructure/SmartShop.Infrastructure.csproj" />
     <Project Path="src/SmartShop.WebAPI/SmartShop.WebAPI.csproj" />
   </Folder>
@@ -11,6 +12,12 @@
     <Project Path="src/Services/Inventory/SmartShop.Inventory.Application/SmartShop.Inventory.Application.csproj" />
     <Project Path="src/Services/Inventory/SmartShop.Inventory.Domain/SmartShop.Inventory.Domain.csproj" />
     <Project Path="src/Services/Inventory/SmartShop.Inventory.Infrastructure/SmartShop.Inventory.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Notification/">
+    <Project Path="src/Services/Notification/SmartShop.Notification.API/SmartShop.Notification.API.csproj" />
+    <Project Path="src/Services/Notification/SmartShop.Notification.Application/SmartShop.Notification.Application.csproj" />
+    <Project Path="src/Services/Notification/SmartShop.Notification.Domain/SmartShop.Notification.Domain.csproj" />
+    <Project Path="src/Services/Notification/SmartShop.Notification.Infrastructure/SmartShop.Notification.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/SmartShop.Contracts/SmartShop.Contracts.csproj" />

@@ -81,7 +81,7 @@ export default function ChatWidget() {
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm leading-relaxed ${
+                  className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words ${
                     msg.role === 'user'
                       ? 'bg-rose-500 text-white rounded-br-sm'
                       : 'bg-gray-100 text-gray-800 rounded-bl-sm'
@@ -93,7 +93,7 @@ export default function ChatWidget() {
             ))}
 
             {/* Loading indicator */}
-            {isLoading && (
+            {isLoading && messages[messages.length - 1]?.role !== 'assistant' && (
               <div className="flex justify-start">
                 <div className="bg-gray-100 px-4 py-3 rounded-2xl rounded-bl-sm">
                   <div className="flex gap-1 items-center">
@@ -117,6 +117,7 @@ export default function ChatWidget() {
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
               disabled={isLoading}
+              maxLength={1000}
               placeholder={t('chatPlaceholder')}
               className="flex-1 text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-200 disabled:bg-gray-50 disabled:text-gray-400 transition"
             />

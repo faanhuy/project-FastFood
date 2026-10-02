@@ -1,5 +1,6 @@
 using MediatR;
 using SmartShop.Domain.Common.Exceptions;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Interfaces;
 using SmartShop.Contracts.Events;
 using SmartShop.Domain.Entities;
@@ -13,9 +14,9 @@ public class CancelOrderCommandHandler(
     IOrderRepository orderRepository,
     ICouponRepository couponRepository,
     ICouponUsageRepository couponUsageRepository,
-    IStoreInventoryRepository storeInventoryRepository,
-    IStoreSizeInventoryRepository storeSizeInventoryRepository,
+    IOrderStockRestorer orderStockRestorer,
     IOutboxRepository outboxRepository,
+    IUserRepository userRepository,
     IUnitOfWork unitOfWork
 ) : IRequestHandler<CancelOrderCommand>
 {
@@ -46,26 +47,17 @@ public class CancelOrderCommandHandler(
                 couponUsageRepository.Delete(usage);
         }
 
-        if (order.StoreId.HasValue)
-        {
-            foreach (var item in order.Items)
-            {
-                if (item.ItemType == CartItemType.Product)
-                {
-                    await RestoreProductItemStockAsync(order.StoreId.Value, item, cancellationToken);
-                }
-                else if (item.ItemType == CartItemType.Combo)
-                {
-                    await RestoreComboItemStockAsync(order.StoreId.Value, item, cancellationToken);
-                }
-            }
-        }
+        await orderStockRestorer.RestoreCoreStockAsync(order, cancellationToken);
 
-        // Publish OrderCancelledIntegrationEvent qua Outbox (Inventory Service
-        // consume để release reservation)
+        // Publish OrderCancelledIntegrationEvent qua Outbox (Inventory Service consume để release
+        // reservation; Notification Service consume để gửi email hủy đơn + đẩy realtime)
+        var user = await userRepository.GetByIdAsync(order.UserId, cancellationToken);
+
         var cancelledIntegrationEvent = new OrderCancelledIntegrationEvent(
             OrderId: order.Id,
             UserId: order.UserId,
+            UserEmail: user?.Email,
+            UserName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
             OccurredAt: DateTime.UtcNow);
 
         await outboxRepository.AddAsync(
@@ -77,68 +69,5 @@ public class CancelOrderCommandHandler(
             cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task RestoreProductItemStockAsync(
-        Guid storeId, Domain.Entities.OrderItem item, CancellationToken ct)
-    {
-        if (item.SizeId.HasValue)
-        {
-            var sizeInv = await storeSizeInventoryRepository.GetAsync(
-                storeId, item.ProductId!.Value, item.SizeId.Value, ct);
-
-            if (sizeInv is not null)
-            {
-                sizeInv.RestoreStock(item.Quantity);
-                storeSizeInventoryRepository.Update(sizeInv);
-            }
-
-            await RestoreStoreInventoryAsync(storeId, item.ProductId!.Value, item.Quantity, ct);
-        }
-        else
-        {
-            await RestoreStoreInventoryAsync(storeId, item.ProductId!.Value, item.Quantity, ct);
-        }
-    }
-
-    private async Task RestoreComboItemStockAsync(
-        Guid storeId, Domain.Entities.OrderItem item, CancellationToken ct)
-    {
-        foreach (var c in item.Components)
-        {
-            if (c.SizeId.HasValue)
-            {
-                var sizeInv = await storeSizeInventoryRepository.GetAsync(
-                    storeId, c.ProductId, c.SizeId.Value, ct);
-
-                if (sizeInv is not null)
-                {
-                    sizeInv.RestoreStock(c.TotalQuantity);
-                    storeSizeInventoryRepository.Update(sizeInv);
-                }
-
-                await RestoreStoreInventoryAsync(storeId, c.ProductId, c.TotalQuantity, ct);
-            }
-            else
-            {
-                await RestoreStoreInventoryAsync(storeId, c.ProductId, c.TotalQuantity, ct);
-            }
-        }
-    }
-
-    private async Task RestoreStoreInventoryAsync(
-        Guid storeId, Guid productId, int quantity, CancellationToken ct)
-    {
-        var inventory = await storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId, ct);
-
-        if (inventory is null)
-        {
-            inventory = Domain.Entities.StoreInventory.Create(storeId, productId, quantity);
-            await storeInventoryRepository.AddAsync(inventory, ct);
-            return;
-        }
-
-        inventory.RestoreStock(quantity);
-        storeInventoryRepository.Update(inventory);
     }
 }

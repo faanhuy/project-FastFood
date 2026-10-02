@@ -5,8 +5,8 @@ using SmartShop.Inventory.Application.IntegrationEvents;
 namespace SmartShop.Inventory.API.Messaging;
 
 /// <summary>
-/// Nghe event hủy đơn từ Core và nhả chỗ đã giữ. Chỉ lo phần Kafka (vòng đọc, commit, retry);
-/// việc nhả chỗ nằm ở <see cref="StockReleaseEventHandler"/>.
+/// Nghe event từ Core: hủy đơn (nhả chỗ đã giữ) và đổi tồn kho cửa hàng (đồng bộ mức tồn). Chỉ lo phần Kafka
+/// (vòng đọc, commit, retry); nghiệp vụ nằm ở <see cref="StockReleaseEventHandler"/> và <see cref="StoreStockSyncEventHandler"/>.
 ///
 /// Kafka giao message "ít nhất một lần" nên có thể nhận trùng; nhả chỗ idempotent theo order_id nên an toàn.
 /// Offset chỉ commit SAU khi xử lý xong — service chết giữa chừng thì message được giao lại.
@@ -64,10 +64,11 @@ public class StockReleaseConsumer(
                 "Kafka consumer error: {Reason} (code={Code}, fatal={Fatal})", e.Reason, e.Code, e.IsFatal))
             .Build();
 
-        consumer.Subscribe(StockReleaseEventHandler.Topics);
+        var topics = StockReleaseEventHandler.Topics.Concat(StoreStockSyncEventHandler.Topics).ToList();
+        consumer.Subscribe(topics);
         logger.LogInformation(
             "Stock release consumer subscribed to {Topics} (group {GroupId}).",
-            string.Join(", ", StockReleaseEventHandler.Topics), groupId);
+            string.Join(", ", topics), groupId);
 
         try
         {
@@ -102,8 +103,15 @@ public class StockReleaseConsumer(
             try
             {
                 using var scope = scopeFactory.CreateScope();
-                var handler = scope.ServiceProvider.GetRequiredService<StockReleaseEventHandler>();
-                await handler.HandleAsync(result.Topic, result.Message.Value ?? string.Empty, ct);
+                var payload = result.Message.Value ?? string.Empty;
+
+                // Cùng 1 consumer group đọc nhiều topic: route theo topic tới handler hiểu topic đó.
+                if (StoreStockSyncEventHandler.Topics.Contains(result.Topic))
+                    await scope.ServiceProvider.GetRequiredService<StoreStockSyncEventHandler>()
+                        .HandleAsync(result.Topic, payload, ct);
+                else
+                    await scope.ServiceProvider.GetRequiredService<StockReleaseEventHandler>()
+                        .HandleAsync(result.Topic, payload, ct);
 
                 logger.LogInformation(
                     "Handled {Topic} (key={Key}, partition={Partition}, offset={Offset}).",

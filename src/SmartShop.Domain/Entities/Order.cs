@@ -99,8 +99,26 @@ public class Order : BaseAuditableEntity
 
     public void UpdateStatus(OrderStatus status)
     {
+        if (status == Status)
+            return;
+
+        if (!CanTransitionTo(status))
+            throw new ConflictException("error.order_status_transition_invalid", null);
+
         Status = status;
     }
+
+    // Cancelled/Refunded là trạng thái cuối: đơn đã hủy đã trả tồn + nhả giữ chỗ nên không được "sống lại",
+    // nếu không đơn giao đi mà kho không bị trừ. Đơn đang xử lý chỉ đi tiến hoặc hủy; sau khi giao
+    // chỉ còn nhánh trả hàng/hoàn tiền.
+    private bool CanTransitionTo(OrderStatus target) => Status switch
+    {
+        OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped =>
+            target == OrderStatus.Cancelled || (target > Status && target <= OrderStatus.Delivered),
+        OrderStatus.Delivered => target is OrderStatus.Returned or OrderStatus.Refunded,
+        OrderStatus.Returned => target == OrderStatus.Refunded,
+        _ => false
+    };
 
     public void SetDeliveredAt(DateTime deliveredAt)
     {

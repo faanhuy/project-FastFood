@@ -4,12 +4,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Application.Common.Interfaces;
+using System.Runtime.CompilerServices;
 
 namespace SmartShop.Infrastructure.Services;
 
 /// <summary>
 /// AI service dùng Groq API (free tier: 6000 req/min, 500K tokens/day).
-/// Model: llama-3.3-70b-versatile — hiểu tiếng Việt tốt, phản hồi nhanh.
+/// Model: openai/gpt-oss-120b — hiểu tiếng Việt tốt, phản hồi nhanh.
 /// </summary>
 public class GroqAIService : ISemanticKernelService
 {
@@ -25,7 +26,7 @@ public class GroqAIService : ISemanticKernelService
         _logger = logger;
         var key = configuration["Groq:ApiKey"]
             ?? throw new InvalidOperationException("Groq:ApiKey is not configured.");
-        _model = configuration["Groq:Model"] ?? "llama-3.3-70b-versatile";
+        _model = configuration["Groq:Model"] ?? "openai/gpt-oss-120b";
 
         _http = httpClientFactory.CreateClient("Groq");
         _http.BaseAddress = new Uri("https://api.groq.com");
@@ -45,7 +46,7 @@ public class GroqAIService : ISemanticKernelService
                 new { role = "user",   content = userPrompt   }
             },
             temperature = 0.0,   // deterministic — quan trọng cho ranking
-            max_tokens  = maxTokens
+            max_tokens = maxTokens
         };
 
         HttpResponseMessage response;
@@ -62,7 +63,7 @@ public class GroqAIService : ISemanticKernelService
         if (!response.IsSuccessStatusCode)
         {
             var statusCode = (int)response.StatusCode;
-            var errorBody  = await response.Content.ReadAsStringAsync(ct);
+            var errorBody = await response.Content.ReadAsStringAsync(ct);
             _logger.LogError("Groq API HTTP {Status}: {Body}", statusCode, errorBody);
 
             if (statusCode == 429)
@@ -87,7 +88,7 @@ public class GroqAIService : ISemanticKernelService
         _logger.LogDebug("Groq raw response: {Text}", rawText);
 
         var start = rawText.IndexOf('[');
-        var end   = rawText.LastIndexOf(']');
+        var end = rawText.LastIndexOf(']');
         if (start < 0 || end <= start)
         {
             _logger.LogWarning("Groq response has no JSON array. Raw: {Text}", rawText);
@@ -96,7 +97,7 @@ public class GroqAIService : ISemanticKernelService
 
         try
         {
-            using var doc    = JsonDocument.Parse(rawText[start..(end + 1)]);
+            using var doc = JsonDocument.Parse(rawText[start..(end + 1)]);
             var ranked = new List<(Guid Id, double Score)>();
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -125,7 +126,7 @@ public class GroqAIService : ISemanticKernelService
         var productList = candidates
             .Select(p => new
             {
-                id   = p.Id.ToString(),
+                id = p.Id.ToString(),
                 name = p.Name,
                 desc = p.Description.Length > 200 ? p.Description[..200] : p.Description
             })
@@ -198,7 +199,7 @@ public class GroqAIService : ISemanticKernelService
         var candidateList = candidates
             .Select(p => new
             {
-                id   = p.Id.ToString(),
+                id = p.Id.ToString(),
                 name = p.Name,
                 desc = p.Description.Length > 100 ? p.Description[..100] : p.Description
             })
@@ -255,5 +256,55 @@ public class GroqAIService : ISemanticKernelService
         var user = $"Product: {productName}\nCategory: {categoryName}";
 
         return await CallGroqAsync(system, user, 512, ct);
+    }
+    public async IAsyncEnumerable<string> ChatStreamAsync(
+        string systemPrompt, string userMessage,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var body = new
+        {
+            model = _model,
+            messages = new object[]
+        {
+            new { role = "system", content = systemPrompt },
+            new { role = "user",   content = userMessage }
+        },
+            temperature = 0.0,
+            max_tokens = 1024,
+            stream = true
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/openai/v1/chat/completions")
+        {
+            Content = JsonContent.Create(body)
+        };
+
+        // ResponseHeadersRead: nhận được header là trả về ngay, body đọc dần
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Groq stream HTTP {Status}: {Body}",
+                (int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            throw new ServiceUnavailableException("Dịch vụ AI tạm thời không khả dụng.");
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+
+        while (await reader.ReadLineAsync(ct) is { } line)     // null = hết stream
+        {
+            if (!line.StartsWith("data: ")) continue;          // bỏ dòng trống
+            var data = line["data: ".Length..];
+            if (data == "[DONE]") yield break;
+
+            using var doc = JsonDocument.Parse(data);
+            var choices = doc.RootElement.GetProperty("choices");
+            if (choices.GetArrayLength() == 0) continue;
+
+            if (choices[0].GetProperty("delta").TryGetProperty("content", out var content)
+                && content.GetString() is { Length: > 0 } token)
+                yield return token;
+        }
     }
 }

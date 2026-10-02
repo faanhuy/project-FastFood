@@ -1,6 +1,9 @@
 using Grpc.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Polly;
+using Polly.CircuitBreaker;
+using Polly.Retry;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Contracts.Grpc.Inventory;
 using SmartShop.Domain.Common.Exceptions;
@@ -96,6 +99,38 @@ public class InventoryGrpcClient(
         return response.AvailableQuantity;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, int>> GetProductLevelStockAsync(
+        Guid storeId, IReadOnlyList<Guid> productIds, CancellationToken ct = default)
+    {
+        var request = new GetProductLevelStockRequest { StoreId = storeId.ToString() };
+        request.ProductIds.AddRange(productIds.Select(id => id.ToString()));
+
+        // Server trả 0 cho sản phẩm thiếu dòng tồn nên NotFound không xảy ra ở call này
+        var response = await InvokeAsync(
+            nameof(GetProductLevelStockAsync), "InventoryItem", storeId,
+            deadline => client.GetProductLevelStockAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
+            ct);
+
+        return response.Items.ToDictionary(i => Guid.Parse(i.ProductId), i => i.AvailableQuantity);
+    }
+
+    public async Task<IReadOnlyList<(Guid SizeId, int AvailableQuantity)>> GetProductSizeStockAsync(
+        Guid storeId, Guid productId, CancellationToken ct = default)
+    {
+        var request = new GetProductSizeStockRequest
+        {
+            StoreId = storeId.ToString(),
+            ProductId = productId.ToString()
+        };
+
+        var response = await InvokeAsync(
+            nameof(GetProductSizeStockAsync), "InventoryItem", $"{storeId}/{productId}",
+            deadline => client.GetProductSizeStockAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
+            ct);
+
+        return response.Items.Select(i => (Guid.Parse(i.SizeId), i.AvailableQuantity)).ToList();
+    }
+
     /// <summary>
     /// Chạy 1 call với deadline và dịch lỗi gRPC → exception domain:
     /// Unavailable/DeadlineExceeded → ServiceUnavailable (503) — fail-safe, không bao giờ coi như "còn hàng";
@@ -111,7 +146,8 @@ public class InventoryGrpcClient(
     {
         try
         {
-            return await call(DateTime.UtcNow.Add(_callTimeout));
+            return await _resilience.ExecuteAsync(
+                    async token => await call(DateTime.UtcNow.Add(_callTimeout)), ct);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && ct.IsCancellationRequested)
         {
@@ -131,5 +167,37 @@ public class InventoryGrpcClient(
         {
             throw new ConflictException(ex.Status.Detail, null);
         }
+        catch (BrokenCircuitException)
+        {
+            logger.LogWarning("Inventory circuit OPEN — fail fast {Operation}", operation);
+            throw new ServiceUnavailableException("Inventory temporarily unavailable (circuit open).");
+        }
     }
+    // static: circuit breaker phải chia sẻ state qua MỌI request để đếm lỗi tích luỹ.
+    // InventoryGrpcClient đăng ký Scoped (mới mỗi request) nên nếu để instance field,
+    // mỗi request sẽ có circuit riêng, reset liên tục → circuit không bao giờ mở.
+    private static readonly ResiliencePipeline _resilience = new ResiliencePipelineBuilder()
+    .AddRetry(new RetryStrategyOptions
+    {
+        // CHỈ retry lỗi tạm thời; KHÔNG retry 409 (FailedPrecondition=hết hàng) hay 404
+        ShouldHandle = new PredicateBuilder().Handle<RpcException>(e =>
+            e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded),
+        MaxRetryAttempts = 2,
+        BackoffType = DelayBackoffType.Exponential,
+        UseJitter = true,
+        Delay = TimeSpan.FromMilliseconds(200)
+    })
+    .AddCircuitBreaker(new CircuitBreakerStrategyOptions
+    {
+        ShouldHandle = new PredicateBuilder().Handle<RpcException>(e =>
+            e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded),
+        FailureRatio = 0.5,                       // 50% call fail trong cửa sổ
+        MinimumThroughput = 5,                    // cần ≥5 call mới xét (tránh mở oan lúc vắng)
+        SamplingDuration = TimeSpan.FromSeconds(30),
+        BreakDuration = TimeSpan.FromSeconds(15),  // Open 15s rồi Half-Open thử lại
+        OnOpened = args => { Console.WriteLine($"[CB] OPEN for {args.BreakDuration.TotalSeconds}s"); return default; },
+        OnClosed = _ => { Console.WriteLine("[CB] CLOSED (recovered)"); return default; },
+        OnHalfOpened = _ => { Console.WriteLine("[CB] HALF-OPEN (probing)"); return default; }
+    })
+    .Build();
 }

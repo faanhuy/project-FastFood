@@ -398,5 +398,8 @@ tools/mcp-server/.env
 
 # Learning dashboard (local only)
 learning/
+
+# SmartShop.Gateway local test scripts (local only — not for public repo)
+src/SmartShop.Gateway/scripts/
 #tool                                                                                                                        
 tools/backup-drive.ps1  

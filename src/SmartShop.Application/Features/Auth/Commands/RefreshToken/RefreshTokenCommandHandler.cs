@@ -33,7 +33,8 @@ public class RefreshTokenCommandHandler(
 
         var newAccessToken = jwtTokenService.GenerateToken(user);
         var newRefreshToken = jwtTokenService.GenerateRefreshToken();
-        var newExpiry = DateTime.UtcNow.AddDays(1);
+        // Gia hạn thêm 7 ngày từ lần refresh này (sliding expiration).
+        var newExpiry = DateTime.UtcNow.AddDays(7);
 
         user.SetRefreshToken(newRefreshToken, newExpiry, tokenHasher);
         await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Application.Common.Interfaces;
+using System.Runtime.CompilerServices;
 
 namespace SmartShop.Infrastructure.Services;
 
@@ -318,5 +319,11 @@ public class ClaudeAIService : ISemanticKernelService
         }
         catch { /* not valid JSON — ignore */ }
         return false;
+    }
+    public async IAsyncEnumerable<string> ChatStreamAsync(
+        string systemPrompt, string userMessage,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        yield return await ChatAsync(systemPrompt, userMessage, ct);
     }
 }

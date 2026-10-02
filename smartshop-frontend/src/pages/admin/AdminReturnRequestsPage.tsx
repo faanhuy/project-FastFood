@@ -46,9 +46,9 @@ export default function AdminReturnRequestsPage() {
     setLoading(true);
     try {
       const statusParam = filter === 'all' ? undefined : (filter as ReturnStatus);
-      const data = await returnRequestService.getAll(page, PAGE_SIZE, statusParam);
-      setReturnRequests(data.items);
-      setTotalPages(data.totalPages);
+      const data = await returnRequestService.getAll(statusParam);
+      setTotalPages(Math.max(1, Math.ceil(data.length / PAGE_SIZE)));
+      setReturnRequests(data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
     } catch (err) {
       toast.error(getApiError(err, t('toast:returnLoadFailed')));
     } finally {

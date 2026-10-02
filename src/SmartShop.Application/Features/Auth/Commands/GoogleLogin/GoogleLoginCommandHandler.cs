@@ -75,7 +75,9 @@ public class GoogleLoginCommandHandler(
         // Generate JWT tokens
         var token = jwtTokenService.GenerateToken(user);
         var refreshToken = jwtTokenService.GenerateRefreshToken();
-        var refreshTokenExpiry = DateTime.UtcNow.AddDays(1);
+        // Refresh token sống 7 ngày để phiên không hết hạn chỉ sau một đêm;
+        // sliding — mỗi lần refresh thành công sẽ gia hạn lại từ thời điểm đó.
+        var refreshTokenExpiry = DateTime.UtcNow.AddDays(7);
 
         user.SetRefreshToken(refreshToken, refreshTokenExpiry, tokenHasher);
         await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehaviour<,>));
         services.AddScoped<StockReleaseEventHandler>();
+        services.AddScoped<StoreStockSyncEventHandler>();
 
         return services;
     }

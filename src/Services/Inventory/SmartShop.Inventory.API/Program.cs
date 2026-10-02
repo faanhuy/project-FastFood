@@ -52,7 +52,6 @@ using (var scope = app.Services.CreateScope())
 
 app.MapGrpcService<InventoryGrpcService>();
 
-// Reflection cho phép grpcurl/Postman khám phá service mà không cần file .proto
 if (app.Configuration.GetValue<bool>("Grpc:EnableReflection"))
     app.MapGrpcReflectionService();
 

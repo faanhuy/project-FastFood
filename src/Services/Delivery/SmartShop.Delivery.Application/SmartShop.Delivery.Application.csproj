@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SmartShop.Delivery.Domain\SmartShop.Delivery.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Shared\SmartShop.Contracts\SmartShop.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- Cùng version với Inventory để toàn solution dùng một bản MediatR/FluentValidation. -->
+  <ItemGroup>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
+    <PackageReference Include="MediatR" Version="14.1.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

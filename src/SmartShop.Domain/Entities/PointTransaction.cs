@@ -9,7 +9,8 @@ public enum PointTransactionType
     Redeem = 2,    // Points used at checkout
     Expire = 3,    // Points expired (inactivity)
     Adjust = 4,    // Admin adjustment
-    Reverse = 5    // Points reversed when delivered order is cancelled/returned/refunded
+    Reverse = 5,   // Points reversed when delivered order is cancelled/returned/refunded
+    Refund = 6     // Redeemed points returned when an order is cancelled before delivery
 }
 
 public class PointTransaction : BaseAuditableEntity

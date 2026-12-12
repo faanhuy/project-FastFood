@@ -13,7 +13,8 @@ public record ProductDto(
     DateTime CreatedAt,
     bool HasSizes = false,
     string? SizeType = null,
-    decimal? EffectivePrice = null
+    decimal? EffectivePrice = null,
+    IReadOnlyList<SizeDto>? Sizes = null
 );
 
 public record SizeDto(

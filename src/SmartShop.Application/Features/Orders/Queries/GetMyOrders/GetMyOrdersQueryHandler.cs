@@ -9,7 +9,8 @@ public class GetMyOrdersQueryHandler(IOrderRepository orderRepository)
     public async Task<PagedResult<OrderDto>> Handle(GetMyOrdersQuery request, CancellationToken cancellationToken)
     {
         var (items, totalCount) = await orderRepository.GetPagedByUserIdAsync(
-            request.UserId, request.Page, request.PageSize, cancellationToken);
+            request.UserId, request.Page, request.PageSize,
+            request.Status, request.ActiveOnly, cancellationToken);
 
         var dtos = items.Select(order => new OrderDto
         {
@@ -17,6 +18,10 @@ public class GetMyOrdersQueryHandler(IOrderRepository orderRepository)
             UserId = order.UserId,
             Status = order.Status.ToString(),
             TotalAmount = order.TotalAmount,
+            DiscountAmount = order.DiscountAmount,
+            OriginalAmount = order.OriginalAmount,
+            CouponCode = order.CouponCode,
+            LoyaltyPointsUsed = order.LoyaltyPointsUsed,
             ShippingAddress = string.Join(", ", new[] { order.ShippingStreet, order.ShippingWard?.Name, order.ShippingProvince?.Name }.Where(s => !string.IsNullOrWhiteSpace(s))),
             ShippingAddressId = order.ShippingAddressId,
             ShippingStreet = order.ShippingStreet,

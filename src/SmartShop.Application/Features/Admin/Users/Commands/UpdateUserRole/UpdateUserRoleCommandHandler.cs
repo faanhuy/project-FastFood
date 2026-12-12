@@ -9,7 +9,7 @@ namespace SmartShop.Application.Features.Admin.Users.Commands.UpdateUserRole;
 public class UpdateUserRoleCommandHandler(IUserRepository userRepository, IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateUserRoleCommand, UserDto>
 {
-    private static readonly string[] ValidRoles = ["Admin", "Customer"];
+    private static readonly string[] ValidRoles = ["Admin", "Customer", "Courier"];
 
     public async Task<UserDto> Handle(UpdateUserRoleCommand request, CancellationToken cancellationToken)
     {

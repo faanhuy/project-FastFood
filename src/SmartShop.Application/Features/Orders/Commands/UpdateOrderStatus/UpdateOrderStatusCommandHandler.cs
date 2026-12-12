@@ -90,6 +90,19 @@ public class UpdateOrderStatusCommandHandler(
             order.SetDeliveredAt(DateTime.UtcNow);
         }
 
+        // Đơn trả trước: chỉ đưa sang Delivery khi đã thanh toán và admin chuyển đơn
+        // sang bước xử lý/giao hàng. COD đã có shipment từ lúc đặt nên bỏ qua.
+        if (order.PaymentMethod != PaymentMethod.COD
+            && order.PaymentStatus == PaymentStatus.Paid
+            && request.NewStatus is OrderStatus.Confirmed or OrderStatus.Processing
+            && previousStatus is OrderStatus.Pending or OrderStatus.Confirmed)
+        {
+            await OrderReadyForDeliveryOutbox.EnqueueAsync(
+                outboxRepository, order,
+                order.StoreId ?? throw new ConflictException("Đơn hàng chưa có chi nhánh giao."),
+                0m, order.ShippingWard?.Name, order.ShippingProvince?.Name, cancellationToken);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         // Chốt giữ chỗ khi giao hàng: COD không có callback thanh toán nên đây là lúc hàng thật sự
@@ -116,6 +129,15 @@ public class UpdateOrderStatusCommandHandler(
             request.NewStatus != OrderStatus.Delivered)
         {
             await loyaltyService.ReversePointsForOrderAsync(order.UserId, order.Id, cancellationToken);
+        }
+
+        // Admin huỷ đơn trước khi giao → trả lại điểm khách đã dùng để thanh toán.
+        if (request.NewStatus == OrderStatus.Cancelled &&
+            previousStatus != OrderStatus.Cancelled &&
+            previousStatus != OrderStatus.Delivered)
+        {
+            await loyaltyService.RefundRedeemedPointsAsync(
+                order.UserId, order.Id, order.LoyaltyPointsUsed, cancellationToken);
         }
 
         // Publish event for email + SignalR notification

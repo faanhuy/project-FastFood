@@ -37,6 +37,13 @@ public class LoginCommandHandler(
             throw new ConflictException("error.account_banned_by_admin", null);
         }
 
+        if (!user.EmailVerified)
+        {
+            await auditLogService.LogAsync(user.Id, AuditActions.LoginFailed, "User", user.Id, ipAddress: ipAddress, ct: cancellationToken);
+            throw new ConflictException("error.auth_email_not_verified",
+                new Dictionary<string, string> { ["email"] = user.Email });
+        }
+
         var token = jwtTokenService.GenerateToken(user);
         var refreshToken = jwtTokenService.GenerateRefreshToken();
         // Refresh token sống 7 ngày để phiên không hết hạn chỉ sau một đêm;

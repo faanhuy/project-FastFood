@@ -1,8 +1,10 @@
+using System.Security.Cryptography;
 using MediatR;
-using SmartShop.Domain.Common.Exceptions;
+using Microsoft.Extensions.Logging;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Features.Auth.Dtos;
 using SmartShop.Application.Interfaces;
+using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Domain.Entities;
 using SmartShop.Domain.Interfaces;
 
@@ -11,31 +13,47 @@ namespace SmartShop.Application.Features.Auth.Commands.Register;
 public class RegisterCommandHandler(
     IUserRepository userRepository,
     IPasswordHasher passwordHasher,
-    IJwtTokenService jwtTokenService,
+    IEmailService emailService,
     IUnitOfWork unitOfWork,
-    ITokenHasher tokenHasher
-) : IRequestHandler<RegisterCommand, AuthResponse>
+    ILogger<RegisterCommandHandler> logger
+) : IRequestHandler<RegisterCommand, RegisterPendingResponse>
 {
-    public async Task<AuthResponse> Handle(RegisterCommand request, CancellationToken cancellationToken)
+    private static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(10);
+
+    public async Task<RegisterPendingResponse> Handle(
+        RegisterCommand request, CancellationToken cancellationToken)
     {
         if (await userRepository.ExistsAsync(request.Email, cancellationToken))
-            throw new ConflictException("error.auth_email_exists", new Dictionary<string, string> { ["email"] = request.Email });
+            throw new ConflictException("error.auth_email_exists",
+                new Dictionary<string, string> { ["email"] = request.Email });
 
         var passwordHash = passwordHasher.Hash(request.Password);
-        var user = User.Create(request.Email, passwordHash, request.FirstName, request.LastName);
+        var user = User.Create(
+            request.Email, passwordHash, request.FirstName, request.LastName,
+            emailVerified: false);
+
+        var otp = GenerateOtp();
+        var now = DateTime.UtcNow;
+        user.IssueEmailVerification(
+            passwordHasher.Hash(otp), now.Add(OtpLifetime), now);
 
         await userRepository.AddAsync(user, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var token = jwtTokenService.GenerateToken(user);
-        var refreshToken = jwtTokenService.GenerateRefreshToken();
-        // Refresh token sống 7 ngày để phiên không hết hạn chỉ sau một đêm;
-        // sliding — mỗi lần refresh thành công sẽ gia hạn lại từ thời điểm đó.
-        var refreshTokenExpiry = DateTime.UtcNow.AddDays(7);
+        try
+        {
+            await emailService.SendEmailVerificationAsync(
+                user.Email, $"{user.FirstName} {user.LastName}".Trim(), otp);
+        }
+        catch (Exception ex)
+        {
+            // Không chặn đăng ký nếu SMTP lỗi: user có thể bấm gửi lại mã.
+            logger.LogError(ex, "Không gửi được OTP xác thực email cho {Email}", user.Email);
+        }
 
-        user.SetRefreshToken(refreshToken, refreshTokenExpiry, tokenHasher);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new AuthResponse(token, refreshToken, refreshTokenExpiry, user.Email, user.FirstName, user.LastName, user.Role);
+        return new RegisterPendingResponse(user.Email, RequiresEmailVerification: true);
     }
+
+    private static string GenerateOtp()
+        => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 }

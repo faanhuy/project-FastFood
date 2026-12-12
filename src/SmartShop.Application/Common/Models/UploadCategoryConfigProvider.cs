@@ -40,12 +40,32 @@ public static class UploadCategoryConfigProvider
             ResizeWidth: 400,
             ResizeHeight: null  // Giữ aspect ratio
         ),
+        // Ảnh bằng chứng giao hàng do tài xế chụp từ driver app.
+        [UploadCategory.DeliveryProof] = new(
+            Category: UploadCategory.DeliveryProof,
+            MaxSizeBytes: 5 * 1024 * 1024,
+            AllowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
+            StoragePath: "delivery-proofs",
+            RequireImageOptimization: true,
+            ResizeWidth: 1024,
+            ResizeHeight: null  // Giữ aspect ratio
+        ),
         [UploadCategory.CsvImport] = new(
             Category: UploadCategory.CsvImport,
             MaxSizeBytes: 10 * 1024 * 1024,
             AllowedMimeTypes: ["text/csv", "application/vnd.ms-excel", "text/plain"],
             StoragePath: "imports",
             RequireImageOptimization: false
+        ),
+        // Ảnh popup khuyến mãi hiển thị ở storefront.
+        [UploadCategory.PopupImage] = new(
+            Category: UploadCategory.PopupImage,
+            MaxSizeBytes: 5 * 1024 * 1024,
+            AllowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
+            StoragePath: "popups",
+            RequireImageOptimization: true,
+            ResizeWidth: 1200,
+            ResizeHeight: null  // Giữ aspect ratio
         )
     };
 

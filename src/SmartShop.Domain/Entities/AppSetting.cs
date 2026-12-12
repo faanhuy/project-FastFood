@@ -29,4 +29,13 @@ public class AppSetting
         Value     = value;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    /// <summary>Admin sửa cấu hình: cho đổi cả kiểu dữ liệu và mô tả.</summary>
+    public void Update(string value, string dataType, string? description)
+    {
+        Value       = value;
+        DataType    = dataType;
+        Description = description;
+        UpdatedAt   = DateTime.UtcNow;
+    }
 }

@@ -72,6 +72,22 @@ public class LoyaltyService(
         await unitOfWork.SaveChangesAsync(ct);
     }
 
+    public async Task RefundRedeemedPointsAsync(Guid userId, Guid orderId, decimal points, CancellationToken ct)
+    {
+        if (points <= 0) return;
+
+        var account = await loyaltyRepository.GetByUserIdAsync(userId, ct);
+        if (account is null) return;
+
+        // Idempotent: huỷ đơn có thể chạy lại (retry, admin đổi trạng thái lần nữa).
+        var alreadyRefunded = await loyaltyRepository.GetRefundedPointsByOrderAsync(account.Id, orderId, ct);
+        if (alreadyRefunded > 0) return;
+
+        var transaction = account.RefundRedeemedPoints(points, orderId, $"Refund for cancelled order {orderId:N}");
+        await loyaltyRepository.AddTransactionAsync(transaction, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
+
     public async Task<int> GetCurrentTierAsync(Guid userId, CancellationToken ct)
     {
         var account = await loyaltyRepository.GetByUserIdAsync(userId, ct);

@@ -135,6 +135,7 @@ public class PlaceOrderCommandHandler(
             shippingAddressId: address.Id);
         order.SetStoreId(request.StoreId);
         order.SetPaymentMethod(request.PaymentMethod);
+        order.SetRecipient(address.RecipientName, address.Phone);
 
         // ── Add product items with price campaign and flash sales ─────────────
         var priceKeys = productItems.Select(i => (i.ProductId!.Value, i.SizeId)).ToList();
@@ -282,6 +283,14 @@ public class PlaceOrderCommandHandler(
 
                 loyaltyDiscount = pointValueVnd;
                 loyaltyPointsUsed = request.UsePoints;
+
+                // Trừ điểm NGAY trong cùng unit of work với Order: nếu lưu thất bại thì cả đơn
+                // và điểm cùng rollback, không để lại đơn đã tạo mà điểm chưa trừ.
+                var pointTransaction = loyaltyAccount.RedeemPoints(
+                    loyaltyPointsUsed, order.Id, $"Order {order.Id:N}");
+                // Phải Add tường minh: entity con phát hiện qua collection của account đã tồn tại
+                // (và đã có Id) sẽ bị EF xếp vào Modified → UPDATE 0 row → DbUpdateConcurrencyException.
+                await loyaltyRepository.AddTransactionAsync(pointTransaction, cancellationToken);
             }
         }
 
@@ -318,6 +327,16 @@ public class PlaceOrderCommandHandler(
                 JsonSerializer.Serialize(placedIntegrationEvent),
                 DateTime.UtcNow),
             cancellationToken);
+
+        // COD: đơn sẵn sàng giao ngay sau khi đặt (thanh toán khi nhận hàng).
+        // Đơn trả trước chỉ phát khi admin xác nhận đã thanh toán (UpdateOrderStatus /
+        // ConfirmBankTransferPayment) để không tạo shipment trước khi tiền vào.
+        if (order.PaymentMethod == PaymentMethod.COD)
+        {
+            await OrderReadyForDeliveryOutbox.EnqueueAsync(
+                outboxRepository, order, request.StoreId,
+                order.TotalAmount, wardName, provinceName, cancellationToken);
+        }
 
         // ── Giữ chỗ ở Inventory Service (all-or-nothing) ────────────
         // Đặt SAU mọi validate (coupon, loyalty) và ngay TRƯỚC khi lưu: đơn bị từ chối vì lý do khác sẽ không
@@ -362,19 +381,8 @@ public class PlaceOrderCommandHandler(
             throw;
         }
 
-        // Tồn kho đã lưu xong → nhả khóa sớm, không giữ qua các bước loyalty/notification bên dưới.
+        // Tồn kho đã lưu xong → nhả khóa sớm, không giữ qua bước notification bên dưới.
         await ReleaseLocksAsync(heldLocks);
-
-        // ── Deduct loyalty points if redeemed ──────────────────────────────
-        if (loyaltyPointsUsed > 0)
-        {
-            var loyaltyAccount = await loyaltyRepository.GetByUserIdAsync(request.UserId, cancellationToken);
-            if (loyaltyAccount != null)
-            {
-                loyaltyAccount.RedeemPoints(loyaltyPointsUsed, order.Id, $"Order {order.Id:N}");
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-        }
 
         if (user is not null)
         {

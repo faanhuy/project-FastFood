@@ -9,5 +9,6 @@ public interface IAppSettingRepository
     Task<string>      GetStringAsync(string key, string defaultValue = "", CancellationToken ct = default);
     Task<bool>        GetBoolAsync(string key, bool defaultValue = false, CancellationToken ct = default);
     Task              UpsertAsync(AppSetting setting, CancellationToken ct = default);
+    Task              DeleteAsync(string key, CancellationToken ct = default);
     Task<IReadOnlyList<AppSetting>> GetAllAsync(CancellationToken ct = default);
 }

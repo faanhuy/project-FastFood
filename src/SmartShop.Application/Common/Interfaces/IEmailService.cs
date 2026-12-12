@@ -38,4 +38,9 @@ public interface IEmailService
         string toEmail,
         string toName,
         string tempPassword);
+
+    Task SendEmailVerificationAsync(
+        string toEmail,
+        string toName,
+        string otpCode);
 }

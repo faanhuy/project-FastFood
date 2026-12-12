@@ -16,6 +16,7 @@ public interface IProductRepository
         string sortBy, bool? isActiveFilter, decimal? priceMin, decimal? priceMax,
         CancellationToken ct = default);
     Task<List<Product>> GetByIdsAsync(List<Guid> ids, CancellationToken ct = default);
+    Task<List<Product>> GetActiveWithCategoryAsync(CancellationToken ct = default);
     Task AddAsync(Product product, CancellationToken ct = default);
     void Update(Product product);
     void Delete(Product product);

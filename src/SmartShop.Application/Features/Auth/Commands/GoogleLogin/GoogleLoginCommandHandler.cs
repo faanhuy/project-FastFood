@@ -72,6 +72,10 @@ public class GoogleLoginCommandHandler(
             throw new ConflictException("error.account_banned", null);
         }
 
+        // Google đã xác thực email → tài khoản tạo/đăng nhập bằng Google không bị chặn OTP.
+        if (!user.EmailVerified)
+            user.MarkEmailVerified();
+
         // Generate JWT tokens
         var token = jwtTokenService.GenerateToken(user);
         var refreshToken = jwtTokenService.GenerateRefreshToken();

@@ -17,6 +17,7 @@ public class CancelOrderCommandHandler(
     IOrderStockRestorer orderStockRestorer,
     IOutboxRepository outboxRepository,
     IUserRepository userRepository,
+    ILoyaltyService loyaltyService,
     IUnitOfWork unitOfWork
 ) : IRequestHandler<CancelOrderCommand>
 {
@@ -67,6 +68,11 @@ public class CancelOrderCommandHandler(
                 JsonSerializer.Serialize(cancelledIntegrationEvent),
                 DateTime.UtcNow),
             cancellationToken);
+
+        // Hoàn điểm khách đã dùng để thanh toán. Service tự SaveChanges nên huỷ đơn + hoàn điểm
+        // cùng một transaction; idempotent theo order nên retry không cộng trùng.
+        await loyaltyService.RefundRedeemedPointsAsync(
+            order.UserId, order.Id, order.LoyaltyPointsUsed, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }

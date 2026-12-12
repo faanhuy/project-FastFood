@@ -18,6 +18,7 @@ public class OrderItemDto
     public Guid? ProductId { get; init; }
     public Guid? ComboId { get; init; }
     public string ProductName { get; init; } = string.Empty;
+    public string? ProductSlug { get; init; }
     public string? ProductImageUrl { get; init; }
     public int Quantity { get; init; }
     public decimal UnitPrice { get; init; }
@@ -37,6 +38,7 @@ public class OrderDto
     public decimal TotalAmount { get; init; }
     public decimal DiscountAmount { get; init; }
     public decimal OriginalAmount { get; init; }
+    public decimal LoyaltyPointsUsed { get; init; }
     public string ShippingAddress { get; init; } = string.Empty;
     public Guid? ShippingAddressId { get; init; }
     public string? ShippingStreet { get; init; }

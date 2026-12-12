@@ -57,7 +57,8 @@ public class GetOrderTimelineQueryHandler(
                 FromStatus = history.FromStatus.ToString(),
                 ToStatus = history.ToStatus.ToString(),
                 IsAdminActor = history.ChangedBy.HasValue,
-                Description = history.Reason,
+                // Reason có thể chứa mã vận đơn/enum nội bộ → chỉ admin thấy.
+                Description = request.IsAdmin ? history.Reason : null,
                 ActorName = history.ChangedBy.HasValue ? "admin" : null,
                 Amount = null
             });
@@ -115,6 +116,25 @@ public class GetOrderTimelineQueryHandler(
                 EventType = "Delivered",
                 Title = "timeline.delivered",
                 TitleKey = "timeline.delivered",
+                IsAdminActor = false,
+                Description = null,
+                ActorName = null,
+                Amount = null
+            });
+        }
+
+        // Event: COD đã thu (MarkCodPaid khi giao hàng) — phân biệt với thanh toán trước qua mã COD-.
+        if (order.PaymentStatus == PaymentStatus.Paid
+            && order.PaidAt.HasValue
+            && order.VnpayTransactionId?.StartsWith("COD-", StringComparison.Ordinal) == true)
+        {
+            timelineEvents.Add(new OrderTimelineEventDto
+            {
+                Id = Guid.NewGuid(),
+                OccurredAt = order.PaidAt.Value,
+                EventType = "CodPaid",
+                Title = "timeline.codPaid",
+                TitleKey = "timeline.codPaid",
                 IsAdminActor = false,
                 Description = null,
                 ActorName = null,

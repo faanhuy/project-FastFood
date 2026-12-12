@@ -13,6 +13,7 @@ internal static class OrderMapper
             ProductId = i.ProductId,
             ComboId = i.ComboId,
             ProductName = i.ProductName,
+            ProductSlug = i.Product?.Slug,
             ProductImageUrl = i.ItemType == CartItemType.Product ? i.Product?.ImageUrl ?? i.ImageUrl : i.ImageUrl,
             Quantity = i.Quantity,
             UnitPrice = i.UnitPrice,

@@ -116,6 +116,21 @@ public class LoyaltyAccount : BaseAuditableEntity
         return transaction;
     }
 
+    // Hoàn điểm đã dùng để thanh toán khi đơn bị huỷ. Không cộng LifetimePoints/Tier
+    // vì đây là điểm khách đã tích từ trước, chỉ quay lại số dư khả dụng.
+    public PointTransaction RefundRedeemedPoints(decimal points, Guid orderId, string note = "")
+    {
+        if (points < 0)
+            throw new ConflictException("validation.inventory_non_negative", null);
+
+        TotalPoints += points;
+
+        var transaction = PointTransaction.Create(
+            this.Id, orderId, points, PointTransactionType.Refund, note);
+        _transactions.Add(transaction);
+        return transaction;
+    }
+
     // Admin manual adjustment
     public PointTransaction AdjustPoints(decimal pointsDelta, string reason)
     {

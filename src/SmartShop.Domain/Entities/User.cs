@@ -18,16 +18,29 @@ public class User : BaseAuditableEntity
     public DateTime? BannedAt { get; private set; }
     public string? GoogleId { get; private set; }
 
+    // ── Xác thực email (OTP) ──────────────────────────────────────────────
+    public bool EmailVerified { get; private set; }
+    public string? EmailVerificationCodeHash { get; private set; }
+    public DateTime? EmailVerificationExpiresAt { get; private set; }
+    public int EmailVerificationAttempts { get; private set; }
+    public DateTime? EmailVerificationSentAt { get; private set; }
+
     private User() { }
 
-    public static User Create(string email, string passwordHash, string firstName, string lastName)
+    public static User Create(
+        string email,
+        string passwordHash,
+        string firstName,
+        string lastName,
+        bool emailVerified = true)
     {
         return new User
         {
             Email = email.ToLowerInvariant(),
             PasswordHash = passwordHash,
             FirstName = firstName,
-            LastName = lastName
+            LastName = lastName,
+            EmailVerified = emailVerified
         };
     }
 
@@ -45,7 +58,8 @@ public class User : BaseAuditableEntity
             PasswordHash = "GOOGLE_OAUTH",
             FirstName = firstName,
             LastName = lastName,
-            Role = "Customer"
+            Role = "Customer",
+            EmailVerified = true
         };
     }
 
@@ -125,4 +139,38 @@ public class User : BaseAuditableEntity
         GoogleId = googleId;
     }
 
+    // ── Xác thực email (OTP) ──────────────────────────────────────────────
+
+    public void IssueEmailVerification(string codeHash, DateTime expiresAt, DateTime sentAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codeHash);
+
+        EmailVerificationCodeHash = codeHash;
+        EmailVerificationExpiresAt = expiresAt;
+        EmailVerificationSentAt = sentAt;
+        EmailVerificationAttempts = 0;
+    }
+
+    public void RecordFailedEmailVerificationAttempt()
+    {
+        EmailVerificationAttempts++;
+    }
+
+    public bool IsEmailVerificationUsable(DateTime now, int maxAttempts) =>
+        !EmailVerified
+        && EmailVerificationCodeHash is not null
+        && EmailVerificationExpiresAt > now
+        && EmailVerificationAttempts < maxAttempts;
+
+    public bool CanResendEmailVerification(DateTime now, TimeSpan cooldown) =>
+        !EmailVerified
+        && (EmailVerificationSentAt is null || now - EmailVerificationSentAt.Value >= cooldown);
+
+    public void MarkEmailVerified()
+    {
+        EmailVerified = true;
+        EmailVerificationCodeHash = null;
+        EmailVerificationExpiresAt = null;
+        EmailVerificationAttempts = 0;
+    }
 }

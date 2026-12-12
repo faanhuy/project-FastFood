@@ -6,5 +6,7 @@ public enum UploadCategory
     ComboImage,
     UserAvatar,
     ReviewImage,
-    CsvImport
+    DeliveryProof,
+    CsvImport,
+    PopupImage
 }

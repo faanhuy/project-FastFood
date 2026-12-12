@@ -8,4 +8,4 @@ public record RegisterCommand(
     string Password,
     string FirstName,
     string LastName
-) : IRequest<AuthResponse>;
+) : IRequest<RegisterPendingResponse>;

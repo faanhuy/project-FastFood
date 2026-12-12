@@ -16,6 +16,7 @@ public interface ILoyaltyRepository
     Task AddTransactionAsync(PointTransaction transaction, CancellationToken ct = default);
     Task<decimal> GetEarnedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default);
     Task<decimal> GetReversedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default);
+    Task<decimal> GetRefundedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default);
 
     // Analytics
     Task<(int TotalCustomersWithLoyalty, int PlatinumCustomers)> GetLoyaltyStatsAsync(CancellationToken ct = default);

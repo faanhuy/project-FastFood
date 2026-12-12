@@ -27,6 +27,8 @@ public class Order : BaseAuditableEntity
     public string? ShippingStreet { get; private set; }
     public int? ShippingWardId { get; private set; }
     public int? ShippingProvinceId { get; private set; }
+    public string? RecipientName { get; private set; }
+    public string? RecipientPhone { get; private set; }
     public Ward? ShippingWard { get; private set; }
     public Province? ShippingProvince { get; private set; }
 
@@ -72,11 +74,35 @@ public class Order : BaseAuditableEntity
         PaymentMethod = method;
     }
 
+    // Snapshot người nhận ngay lúc đặt hàng: address của user có thể bị sửa/xóa về sau, còn đơn đã giao
+    // phải giữ đúng tên/SĐT mà shipper đã dùng.
+    public void SetRecipient(string? name, string? phone)
+    {
+        RecipientName = name;
+        RecipientPhone = phone;
+    }
+
     public void MarkAsPaid(string transactionId, DateTime paidAt)
     {
         PaymentStatus = PaymentStatus.Paid;
         Status = OrderStatus.Confirmed;
         VnpayTransactionId = transactionId;
+        PaidAt = paidAt;
+    }
+
+    /// <summary>
+    /// Khách trả tiền COD khi nhận hàng: chỉ cập nhật thanh toán, KHÔNG đổi Order.Status
+    /// (khác <see cref="MarkAsPaid"/> dùng cho thanh toán trước, vốn đặt đơn về Confirmed).
+    /// Idempotent để event giao lại không ghi đè mốc thời gian.
+    /// </summary>
+    public void MarkCodPaid(decimal amount, DateTime paidAt)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        if (PaymentStatus == PaymentStatus.Paid)
+            return;
+
+        PaymentStatus = PaymentStatus.Paid;
+        VnpayTransactionId = $"COD-{Id:N}";
         PaidAt = paidAt;
     }
 
@@ -110,11 +136,14 @@ public class Order : BaseAuditableEntity
 
     // Cancelled/Refunded là trạng thái cuối: đơn đã hủy đã trả tồn + nhả giữ chỗ nên không được "sống lại",
     // nếu không đơn giao đi mà kho không bị trừ. Đơn đang xử lý chỉ đi tiến hoặc hủy; sau khi giao
-    // chỉ còn nhánh trả hàng/hoàn tiền.
+    // chỉ còn nhánh trả hàng/hoàn tiền. Riêng Shipped → Returned hợp lệ vì đơn giao thất bại 3 lần thì
+    // hàng quay về store, chưa tới tay người nhận nên không đi qua Delivered.
     private bool CanTransitionTo(OrderStatus target) => Status switch
     {
-        OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped =>
+        OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Processing =>
             target == OrderStatus.Cancelled || (target > Status && target <= OrderStatus.Delivered),
+        OrderStatus.Shipped =>
+            target == OrderStatus.Cancelled || target == OrderStatus.Delivered || target == OrderStatus.Returned,
         OrderStatus.Delivered => target is OrderStatus.Returned or OrderStatus.Refunded,
         OrderStatus.Returned => target == OrderStatus.Refunded,
         _ => false

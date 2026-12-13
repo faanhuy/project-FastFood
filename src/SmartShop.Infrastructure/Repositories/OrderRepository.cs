@@ -26,7 +26,8 @@ public class OrderRepository(ApplicationDbContext context) : IOrderRepository
     }
 
     public async Task<(IEnumerable<Order> Items, int TotalCount)> GetPagedByUserIdAsync(
-        Guid userId, int page, int pageSize, CancellationToken ct = default)
+        Guid userId, int page, int pageSize, OrderStatus? status = null,
+        bool activeOnly = false, CancellationToken ct = default)
     {
         var query = context.Orders
             .AsNoTracking()
@@ -36,8 +37,19 @@ public class OrderRepository(ApplicationDbContext context) : IOrderRepository
                 .ThenInclude(i => i.Components)
             .Include(o => o.ShippingWard)
             .Include(o => o.ShippingProvince)
-            .Where(o => o.UserId == userId)
-            .OrderByDescending(o => o.CreatedAt);
+            .Where(o => o.UserId == userId);
+
+        if (status.HasValue)
+            query = query.Where(o => o.Status == status.Value);
+
+        // "Đang xử lý" = đơn còn phải theo dõi, loại các trạng thái đã kết thúc.
+        if (activeOnly)
+            query = query.Where(o => o.Status != OrderStatus.Delivered
+                && o.Status != OrderStatus.Cancelled
+                && o.Status != OrderStatus.Refunded
+                && o.Status != OrderStatus.Returned);
+
+        query = query.OrderByDescending(o => o.CreatedAt);
 
         var totalCount = await query.CountAsync(ct);
         var items = await query

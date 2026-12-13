@@ -73,10 +73,14 @@ public class SmtpEmailService(
 
         var statusLabel = newStatus switch
         {
+            "Pending" => "Chờ xác nhận",
+            "Confirmed" => "Đã xác nhận",
             "Processing" => "Đang xử lý",
             "Shipped" => "Đang giao hàng",
             "Delivered" => "Đã giao hàng",
+            "Returned" => "Đã trả hàng",
             "Cancelled" => "Đã hủy",
+            "Refunded" => "Đã hoàn tiền",
             _ => newStatus
         };
 
@@ -173,6 +177,39 @@ public class SmtpEmailService(
             <p>Cảm ơn bạn đã sử dụng dịch vụ của SmartShop!</p>
             </body></html>
             """;
+
+        await SendAsync(toEmail, toName, subject, body);
+    }
+
+    public async Task SendEmailVerificationAsync(
+        string toEmail,
+        string toName,
+        string otpCode)
+    {
+        var subject = "SmartShop — Xác thực email";
+
+        var body = $"""
+            <html><body style="font-family:Arial,sans-serif;color:#333;">
+            <h2 style="color:#e53935;">SmartShop — Xác thực email</h2>
+            <p>Xin chào <strong>{toName}</strong>,</p>
+            <p>Mã xác thực email của bạn là:</p>
+            <p style="font-size:28px;font-weight:bold;letter-spacing:6px;background:#f5f5f5;padding:14px 18px;border-left:4px solid #e53935;font-family:monospace;display:inline-block;">
+                {otpCode}
+            </p>
+            <p>Mã có hiệu lực trong <strong>10 phút</strong>. Nếu bạn không đăng ký tài khoản, hãy bỏ qua email này.</p>
+            <p>Cảm ơn bạn đã sử dụng SmartShop!</p>
+            </body></html>
+            """;
+
+        // Khi SMTP chưa cấu hình (dev), ghi OTP ra log để vẫn test được luồng xác thực.
+        var enabled = configuration.GetValue("Email:Enabled", false);
+        var host = configuration["Email:SmtpHost"];
+        if (!enabled || string.IsNullOrWhiteSpace(host))
+        {
+            logger.LogWarning(
+                "Email disabled. Verification OTP for {ToEmail}: {Otp}", toEmail, otpCode);
+            return;
+        }
 
         await SendAsync(toEmail, toName, subject, body);
     }

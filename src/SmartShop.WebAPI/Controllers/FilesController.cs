@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Features.Combos.Commands.UploadComboImage;
+using SmartShop.Application.Features.Delivery.Commands.UploadDeliveryProof;
 using SmartShop.Application.Features.Products.Commands.UploadProductImage;
+using SmartShop.Application.Features.PopupBanners.Commands.UploadPopupImage;
 using SmartShop.Application.Features.Reviews.Commands.AddReviewImages;
 using SmartShop.Application.Features.Users.Commands.UploadAvatar;
 
@@ -38,6 +40,17 @@ public class FilesController(IMediator mediator) : ControllerBase
         return Ok(ApiResponse<UploadComboImageResult>.Ok(result));
     }
 
+    [HttpPost("upload/popup-image")]
+    [Authorize(Roles = "Admin")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<UploadPopupImageResult>>> UploadPopupImage(
+        IFormFile file,
+        CancellationToken ct)
+    {
+        var result = await mediator.Send(new UploadPopupImageCommand(file), ct);
+        return Ok(ApiResponse<UploadPopupImageResult>.Ok(result));
+    }
+
     [HttpPost("upload/avatar")]
     [Authorize]
     [Consumes("multipart/form-data")]
@@ -49,6 +62,18 @@ public class FilesController(IMediator mediator) : ControllerBase
         var command = new UploadUserAvatarCommand(userId, file);
         var result = await mediator.Send(command, ct);
         return Ok(ApiResponse<UploadUserAvatarResult>.Ok(result));
+    }
+
+    // Tài xế chụp ảnh bằng chứng khi giao hàng; URL trả về được gửi kèm khi đổi trạng thái shipment.
+    [HttpPost("upload/delivery-proof")]
+    [Authorize(Roles = "Courier")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<UploadDeliveryProofResult>>> UploadDeliveryProof(
+        IFormFile file,
+        CancellationToken ct)
+    {
+        var result = await mediator.Send(new UploadDeliveryProofCommand(file), ct);
+        return Ok(ApiResponse<UploadDeliveryProofResult>.Ok(result));
     }
 
     [HttpPost("upload/review-images")]

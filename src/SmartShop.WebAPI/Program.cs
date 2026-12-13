@@ -13,6 +13,7 @@ using SmartShop.Infrastructure;
 using SmartShop.Infrastructure.BackgroundJobs;
 using SmartShop.Infrastructure.Data;
 using SmartShop.Infrastructure.Email;
+using SmartShop.Infrastructure.Messaging;
 using SmartShop.Infrastructure.Repositories;
 using SmartShop.Infrastructure.Services;
 using SmartShop.WebAPI.Filters;
@@ -60,6 +61,10 @@ builder.Services.AddSwaggerGen(c =>
 builder.Services.Configure<RateLimitOptions>(builder.Configuration.GetSection("RateLimit"));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Core chỉ nghe Kafka khi có cấu hình broker (giống Inventory/Delivery) — không có thì API chạy độc lập bình thường.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Kafka:BootstrapServers"]))
+    builder.Services.AddHostedService<ShipmentStatusConsumer>();
 
 // SignalR
 builder.Services.AddSignalR();

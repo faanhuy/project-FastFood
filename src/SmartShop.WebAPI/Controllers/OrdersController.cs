@@ -9,12 +9,14 @@ using SmartShop.Application.Features.Orders.Commands.AdminPartialRefundOrder;
 using SmartShop.Application.Features.Orders.Commands.AdminRefundOrder;
 using SmartShop.Application.Features.Orders.Commands.BulkUpdateOrders;
 using SmartShop.Application.Features.Orders.Commands.CancelOrder;
+using SmartShop.Application.Features.Orders.Commands.ConfirmBankTransferPayment;
 using SmartShop.Application.Features.Orders.Commands.PlaceOrder;
 using SmartShop.Application.Features.Orders.Commands.UpdateOrderStatus;
 using SmartShop.Application.Features.Orders.Queries.GetAllOrders;
 using SmartShop.Application.Features.Orders.Queries.GetMyOrders;
 using SmartShop.Application.Features.Orders.Queries.GetOrderById;
 using SmartShop.Application.Features.Orders.Queries.GetOrderTimeline;
+using SmartShop.Domain.Enums;
 using SmartShop.Domain.Interfaces;
 using SmartShop.Domain.Enums;
 
@@ -44,9 +46,12 @@ public class OrdersController(IMediator mediator) : ControllerBase
     public async Task<ActionResult<ApiResponse<PagedResult<OrderDto>>>> GetMyOrders(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
+        [FromQuery] OrderStatus? status = null,
+        [FromQuery] bool? activeOnly = null,
         CancellationToken ct = default)
     {
-        var result = await mediator.Send(new GetMyOrdersQuery(CurrentUserId, page, pageSize), ct);
+        var result = await mediator.Send(
+            new GetMyOrdersQuery(CurrentUserId, page, pageSize, status, activeOnly == true), ct);
         return Ok(ApiResponse<PagedResult<OrderDto>>.Ok(result));
     }
 
@@ -107,6 +112,15 @@ public class OrdersController(IMediator mediator) : ControllerBase
         var adminUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var result = await mediator.Send(new BulkUpdateOrdersCommand(request.OrderIds, request.Action, adminUserId), ct);
         return Ok(ApiResponse<BulkActionResult>.Ok(result));
+    }
+
+    /// <summary>Admin xác nhận đã nhận tiền chuyển khoản → đánh dấu Paid và tạo vận đơn</summary>
+    [HttpPost("admin/{id:guid}/confirm-bank-transfer")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<ApiResponse<object?>>> ConfirmBankTransfer(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new ConfirmBankTransferPaymentCommand(id), ct);
+        return Ok(ApiResponse.Ok());
     }
 
     /// <summary>Refund order (full refund) - Admin only</summary>

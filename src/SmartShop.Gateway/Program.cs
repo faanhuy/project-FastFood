@@ -21,6 +21,17 @@ builder.Services.AddReverseProxy()
 var corsAllowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:5173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+// CORS chuẩn ở gateway: trả lời preflight (OPTIONS) và gắn header cho mọi route proxy,
+// kể cả các service downstream không tự cấu hình CORS (vd delivery-service).
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy => policy
+        .WithOrigins(corsAllowedOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials());
+});
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -113,6 +124,9 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Phải đứng trước middleware tự gắn ACAO bên dưới và trước auth để xử lý preflight.
+app.UseCors();
 
 app.Use(async (ctx, next) =>
 {

@@ -56,6 +56,13 @@ public class SemanticKernelService : ISemanticKernelService
         CancellationToken ct = default)
         => throw new NotSupportedException("SemanticKernelService is not the active AI provider.");
 
+    public Task<IReadOnlyList<(Guid Id, double Score)>> RerankSearchAsync(
+        string query,
+        IReadOnlyList<SearchRankCandidate> candidates,
+        int topN,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("SemanticKernelService is not the active AI provider.");
+
     public Task<IReadOnlyList<(Guid Id, double Score)>> GetRecommendationsAsync(
         (Guid Id, string Name, string Description) source,
         IEnumerable<(Guid Id, string Name, string Description)> candidates,

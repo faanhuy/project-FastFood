@@ -112,6 +112,110 @@ public class ClaudeAIService : ISemanticKernelService
         }
     }
 
+    // ── RerankSearch: compact index format ───────────────────────────────
+    public async Task<IReadOnlyList<(Guid Id, double Score)>> RerankSearchAsync(
+        string query,
+        IReadOnlyList<SearchRankCandidate> candidates,
+        int topN,
+        CancellationToken ct = default)
+    {
+        if (candidates.Count == 0) return [];
+
+        static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+
+        var catalog = string.Join("\n", candidates.Select((c, index) =>
+            $"{index + 1}|{Truncate(c.Name, 80)}|{Truncate(c.CategoryName, 40)}|{c.EffectivePrice:0}|{(c.IsOnSale ? "sale" : "normal")}"));
+
+        var prompt =
+            "Bạn là bộ xếp hạng tìm kiếm sản phẩm của SmartShop (thực phẩm và đồ dùng hằng ngày).\n" +
+            "Xếp hạng sản phẩm theo độ liên quan với truy vấn khách. Hiểu tiếng Việt không dấu và từ đồng nghĩa.\n" +
+            "Khớp tên > khớp danh mục > liên quan. Ưu tiên giá thấp nếu khách hỏi rẻ/giá thấp; ưu tiên tag sale nếu khách hỏi giảm giá/sale.\n" +
+            $"Truy vấn: \"{query}\"\n" +
+            "Danh sách (index|tên|danh mục|giá|tag):\n" + catalog + "\n" +
+            $"Chỉ trả JSON array tối đa {topN} mục, score giảm dần: [{{\"i\":1,\"s\":0.95}}]. Trả [] nếu không liên quan. Không giải thích.";
+
+        var body = new
+        {
+            model = _claudeModel,
+            max_tokens = Math.Clamp(topN * 24 + 64, 96, 256),
+            messages = new[] { new { role = "user", content = prompt } }
+        };
+
+        try
+        {
+            var response = await _claudeHttp.PostAsJsonAsync("/v1/messages", body, ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorText = await response.Content.ReadAsStringAsync(ct);
+                _logger.LogError("Claude API error {Status}: {Body}", response.StatusCode, errorText);
+                throw new ServiceUnavailableException($"Dịch vụ AI lỗi: {(int)response.StatusCode}");
+            }
+
+            using var doc = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var rawText = doc.RootElement.GetProperty("content")[0].GetProperty("text").GetString() ?? "[]";
+
+            var start = rawText.IndexOf('[');
+            var end = rawText.LastIndexOf(']');
+            if (start < 0 || end <= start) return [];
+
+            using var resultDoc = JsonDocument.Parse(rawText[start..(end + 1)]);
+            var ranked = new List<(Guid Id, double Score)>();
+
+            foreach (var item in resultDoc.RootElement.EnumerateArray())
+            {
+                Guid? id = null;
+                var hasIndexField = item.TryGetProperty("i", out var indexProp)
+                                    || item.TryGetProperty("index", out indexProp);
+
+                if (hasIndexField)
+                {
+                    var index = indexProp.ValueKind == JsonValueKind.Number
+                        ? indexProp.GetInt32()
+                        : indexProp.ValueKind == JsonValueKind.String && int.TryParse(indexProp.GetString(), out var parsed)
+                            ? parsed
+                            : 0;
+
+                    if (index >= 1 && index <= candidates.Count)
+                        id = candidates[index - 1].Id;
+                }
+                else if (item.TryGetProperty("id", out var idProp)
+                         && Guid.TryParse(idProp.GetString(), out var guid))
+                {
+                    id = guid;
+                }
+
+                if (!id.HasValue) continue;
+
+                var score = 1.0;
+                if (item.TryGetProperty("s", out var scoreProp) || item.TryGetProperty("score", out scoreProp))
+                {
+                    if (scoreProp.ValueKind == JsonValueKind.Number)
+                        score = scoreProp.GetDouble();
+                    else if (scoreProp.ValueKind == JsonValueKind.String &&
+                             double.TryParse(scoreProp.GetString(), System.Globalization.NumberStyles.Any,
+                                 System.Globalization.CultureInfo.InvariantCulture, out var parsedScore))
+                        score = parsedScore;
+                }
+
+                ranked.Add((id.Value, Math.Clamp(score, 0, 1)));
+            }
+
+            return ranked
+                .GroupBy(x => x.Id)
+                .Select(g => (Id: g.Key, Score: g.Max(x => x.Score)))
+                .OrderByDescending(x => x.Score)
+                .ToList();
+        }
+        catch (ServiceUnavailableException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error in Claude rerank search.");
+            throw new ServiceUnavailableException("Không thể kết nối đến dịch vụ AI. Vui lòng thử lại sau.");
+        }
+    }
+
     /// <summary>
     /// Gọi Claude để tìm sản phẩm tương tự với sản phẩm gốc.
     /// </summary>

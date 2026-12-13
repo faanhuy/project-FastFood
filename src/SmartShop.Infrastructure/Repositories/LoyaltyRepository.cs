@@ -73,6 +73,15 @@ public class LoyaltyRepository(ApplicationDbContext context) : ILoyaltyRepositor
             .SumAsync(t => t.Points, ct);
     }
 
+    public async Task<decimal> GetRefundedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default)
+    {
+        return await context.PointTransactions
+            .Where(t => t.AccountId == accountId
+                     && t.OrderId == orderId
+                     && t.Type == PointTransactionType.Refund)
+            .SumAsync(t => t.Points, ct);
+    }
+
     public async Task<(int TotalCustomersWithLoyalty, int PlatinumCustomers)> GetLoyaltyStatsAsync(
         CancellationToken ct = default)
     {

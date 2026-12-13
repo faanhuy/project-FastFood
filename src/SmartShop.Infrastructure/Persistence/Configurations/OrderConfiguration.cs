@@ -21,6 +21,12 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(e => e.Notes)
             .HasMaxLength(1000);
 
+        builder.Property(e => e.RecipientName)
+            .HasMaxLength(200);
+
+        builder.Property(e => e.RecipientPhone)
+            .HasMaxLength(20);
+
         builder.Property(e => e.IsArchived)
             .IsRequired()
             .HasDefaultValue(false);

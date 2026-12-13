@@ -35,7 +35,9 @@ public class ProductsController(IMediator mediator) : ControllerBase
         [FromQuery] decimal? priceMax = null,
         CancellationToken ct = default)
     {
-        var result = await mediator.Send(new GetProductsQuery(page, pageSize, categoryId, search, sortBy, storeId, isActiveFilter, priceMin, priceMax), ct);
+        // Endpoint công khai không bao giờ được trả sản phẩm đã ẩn; admin dùng /api/products/admin.
+        var result = await mediator.Send(
+            new GetProductsQuery(page, pageSize, categoryId, search, sortBy, storeId, isActiveFilter ?? true, priceMin, priceMax), ct);
         return Ok(ApiResponse<PagedResult<ProductDto>>.Ok(result));
     }
 

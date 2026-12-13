@@ -16,6 +16,8 @@ public class GroqAIService : ISemanticKernelService
 {
     private readonly HttpClient _http;
     private readonly string _model;
+    private readonly string _searchModel;
+    private readonly int _searchMaxTokens;
     private readonly ILogger<GroqAIService> _logger;
 
     public GroqAIService(
@@ -27,6 +29,10 @@ public class GroqAIService : ISemanticKernelService
         var key = configuration["Groq:ApiKey"]
             ?? throw new InvalidOperationException("Groq:ApiKey is not configured.");
         _model = configuration["Groq:Model"] ?? "openai/gpt-oss-120b";
+        _searchModel = configuration["Groq:SearchModel"] ?? _model;
+        _searchMaxTokens = int.TryParse(configuration["AI:Search:MaxTokens"], out var maxTokens) && maxTokens > 0
+            ? Math.Max(96, maxTokens)
+            : 256;
 
         _http = httpClientFactory.CreateClient("Groq");
         _http.BaseAddress = new Uri("https://api.groq.com");
@@ -35,11 +41,13 @@ public class GroqAIService : ISemanticKernelService
 
     // ── Core: gọi Groq Chat Completions API ──────────────────────────────
     private async Task<string> CallGroqAsync(
-        string systemPrompt, string userPrompt, int maxTokens, CancellationToken ct)
+        string systemPrompt, string userPrompt, int maxTokens, CancellationToken ct,
+        string? model = null)
     {
+        var usedModel = model ?? _model;
         var body = new
         {
-            model = _model,
+            model = usedModel,
             messages = new object[]
             {
                 new { role = "system", content = systemPrompt },
@@ -75,7 +83,18 @@ public class GroqAIService : ISemanticKernelService
         using var doc = await JsonDocument.ParseAsync(
             await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
 
-        return doc.RootElement
+        var root = doc.RootElement;
+        if (root.TryGetProperty("usage", out var usage))
+        {
+            var promptTokens = usage.TryGetProperty("prompt_tokens", out var p) ? p.GetInt32() : 0;
+            var completionTokens = usage.TryGetProperty("completion_tokens", out var c) ? c.GetInt32() : 0;
+            var totalTokens = usage.TryGetProperty("total_tokens", out var t) ? t.GetInt32() : promptTokens + completionTokens;
+            _logger.LogInformation(
+                "Groq usage model={Model} prompt={PromptTokens} completion={CompletionTokens} total={TotalTokens}",
+                usedModel, promptTokens, completionTokens, totalTokens);
+        }
+
+        return root
             .GetProperty("choices")[0]
             .GetProperty("message")
             .GetProperty("content")
@@ -188,6 +207,126 @@ public class GroqAIService : ISemanticKernelService
             throw new ServiceUnavailableException("Tìm kiếm AI thất bại. Vui lòng thử lại sau.");
         }
     }
+
+    // ── RerankSearch: chỉ gửi pool ứng viên gọn (index|tên|danh mục|giá|tag) ──
+    public async Task<IReadOnlyList<(Guid Id, double Score)>> RerankSearchAsync(
+        string query,
+        IReadOnlyList<SearchRankCandidate> candidates,
+        int topN,
+        CancellationToken ct = default)
+    {
+        if (candidates.Count == 0) return [];
+
+        var catalog = string.Join("\n", candidates.Select((c, index) =>
+            $"{index + 1}|{Truncate(c.Name, 80)}|{Truncate(c.CategoryName, 40)}|{c.EffectivePrice:0}|{(c.IsOnSale ? "sale" : "normal")}"));
+
+        var system =
+            "Bạn là bộ xếp hạng tìm kiếm sản phẩm của SmartShop (thực phẩm và đồ dùng hằng ngày).\n" +
+            "Nhiệm vụ: xếp hạng sản phẩm trong danh sách theo độ liên quan với truy vấn của khách.\n" +
+            "Quy tắc:\n" +
+            "- Chỉ dùng số thứ tự (index) có trong danh sách; không bịa.\n" +
+            "- Hiểu tiếng Việt không dấu, viết tắt, đồng nghĩa (vd: ga ran = gà rán, nuoc ngot = nước ngọt, do an vat = đồ ăn vặt).\n" +
+            "- Khớp tên > khớp danh mục > liên quan chung.\n" +
+            "- Nếu truy vấn nói rẻ/giá thấp/dưới X → ưu tiên sản phẩm giá thấp hoặc đúng khoảng giá.\n" +
+            "- Nếu truy vấn nói sale/giảm giá/khuyến mãi → ưu tiên sản phẩm có tag sale.\n" +
+            "- score 0..1: khớp tên chính xác 0.9+, cùng loại 0.6-0.8, liên quan 0.3-0.5; bỏ qua nếu không liên quan.\n" +
+            "- Chỉ trả JSON array, không giải thích, dạng [{\"i\":1,\"s\":0.95}], tối đa " + topN +
+            " mục, sắp xếp score giảm dần. Trả [] nếu không có sản phẩm liên quan.";
+
+        var user =
+            $"Truy vấn: \"{query}\"\n" +
+            "Danh sách (index|tên|danh mục|giá|tag):\n" +
+            catalog;
+
+        try
+        {
+            var maxTokens = Math.Clamp(topN * 24 + 64, 96, _searchMaxTokens);
+            var rawText = await CallGroqAsync(system, user, maxTokens, ct, _searchModel);
+            return ParseIndexedRankedJson(rawText, candidates);
+        }
+        catch (ServiceUnavailableException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error in Groq RerankSearch.");
+            throw new ServiceUnavailableException("Tìm kiếm AI thất bại. Vui lòng thử lại sau.");
+        }
+    }
+
+    private IReadOnlyList<(Guid Id, double Score)> ParseIndexedRankedJson(
+        string rawText, IReadOnlyList<SearchRankCandidate> candidates)
+    {
+        _logger.LogDebug("Groq rerank raw response: {Text}", rawText);
+
+        var start = rawText.IndexOf('[');
+        var end = rawText.LastIndexOf(']');
+        if (start < 0 || end <= start)
+        {
+            _logger.LogWarning("Groq rerank response has no JSON array. Raw: {Text}", rawText);
+            return [];
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawText[start..(end + 1)]);
+            var ranked = new List<(Guid Id, double Score)>();
+
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                Guid? id = null;
+                var hasIndexField = item.TryGetProperty("i", out var indexProp)
+                                    || item.TryGetProperty("index", out indexProp);
+
+                if (hasIndexField)
+                {
+                    var index = indexProp.ValueKind == JsonValueKind.Number
+                        ? indexProp.GetInt32()
+                        : indexProp.ValueKind == JsonValueKind.String && int.TryParse(indexProp.GetString(), out var parsed)
+                            ? parsed
+                            : 0;
+
+                    if (index >= 1 && index <= candidates.Count)
+                        id = candidates[index - 1].Id;
+                }
+                else if (item.TryGetProperty("id", out var idProp)
+                         && Guid.TryParse(idProp.GetString(), out var guid))
+                {
+                    id = guid;
+                }
+
+                if (!id.HasValue) continue;
+
+                var score = 1.0;
+                if (item.TryGetProperty("s", out var scoreProp) || item.TryGetProperty("score", out scoreProp))
+                {
+                    if (scoreProp.ValueKind == JsonValueKind.Number)
+                        score = scoreProp.GetDouble();
+                    else if (scoreProp.ValueKind == JsonValueKind.String &&
+                             double.TryParse(scoreProp.GetString(), System.Globalization.NumberStyles.Any,
+                                 System.Globalization.CultureInfo.InvariantCulture, out var parsedScore))
+                        score = parsedScore;
+                }
+
+                ranked.Add((id.Value, Math.Clamp(score, 0, 1)));
+            }
+
+            var deduped = ranked
+                .GroupBy(x => x.Id)
+                .Select(g => (Id: g.Key, Score: g.Max(x => x.Score)))
+                .OrderByDescending(x => x.Score)
+                .ToList();
+
+            _logger.LogInformation("Groq rerank returned {Count} ranked items.", deduped.Count);
+            return deduped;
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogError(ex, "Failed to parse Groq rerank JSON.");
+            return [];
+        }
+    }
+
+    private static string Truncate(string value, int maxLength)
+        => value.Length <= maxLength ? value : value[..maxLength];
 
     // ── GetRecommendations ────────────────────────────────────────────────
     public async Task<IReadOnlyList<(Guid Id, double Score)>> GetRecommendationsAsync(

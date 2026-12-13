@@ -36,6 +36,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(e => e.RefreshToken)
             .HasMaxLength(500);
 
+        builder.Property(e => e.EmailVerificationCodeHash)
+            .HasMaxLength(200);
+
         builder.Property(e => e.GoogleId)
             .HasMaxLength(255);
 

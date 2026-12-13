@@ -26,6 +26,8 @@ public class RateLimitingMiddleware(
     {
         ["/api/auth/login"]                     = "Auth",
         ["/api/auth/register"]                  = "Auth",
+        ["/api/auth/verify-email"]               = "Auth",
+        ["/api/auth/resend-verification"]        = "Auth",
         ["/api/ai/search"]                      = "AI",
         ["/api/ai/chat"]                        = "AI",
         ["/api/ai/generate-description"]        = "AI",

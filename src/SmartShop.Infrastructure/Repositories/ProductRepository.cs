@@ -47,7 +47,9 @@ public class ProductRepository : IProductRepository
         int page, int pageSize, Guid? categoryId = null, string? search = null,
         string sortBy = "newest", CancellationToken ct = default)
     {
-        var query = _context.Products.AsNoTracking().Where(p => p.IsActive).AsQueryable();
+        var query = _context.Products.AsNoTracking().Where(p => p.IsActive)
+            .Include(p => p.Sizes.Where(s => s.IsActive).OrderBy(s => s.DisplayOrder))
+            .AsQueryable();
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId.Value);
@@ -66,20 +68,14 @@ public class ProductRepository : IProductRepository
 
         if (sortBy == "best_selling")
         {
-            // Sort by total units sold across all completed orders
+            // Giữ nguyên entity query (có Include Sizes); sắp theo tổng số lượng đã bán.
             items = await query
-                .Select(p => new
-                {
-                    Product = p,
-                    TotalSold = _context.OrderItems
-                        .Where(oi => oi.ProductId == p.Id)
-                        .Sum(oi => (int?)oi.Quantity) ?? 0
-                })
-                .OrderByDescending(x => x.TotalSold)
-                .ThenByDescending(x => x.Product.CreatedAt)
+                .OrderByDescending(p => _context.OrderItems
+                    .Where(oi => oi.ProductId == p.Id)
+                    .Sum(oi => (int?)oi.Quantity) ?? 0)
+                .ThenByDescending(p => p.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => x.Product)
                 .ToListAsync(ct);
         }
         else
@@ -107,7 +103,9 @@ public class ProductRepository : IProductRepository
         string sortBy, bool? isActiveFilter, decimal? priceMin, decimal? priceMax,
         CancellationToken ct = default)
     {
-        var query = _context.Products.AsNoTracking().AsQueryable();
+        var query = _context.Products.AsNoTracking()
+            .Include(p => p.Sizes.Where(s => s.IsActive).OrderBy(s => s.DisplayOrder))
+            .AsQueryable();
 
         // Only filter active if isActiveFilter is explicitly set
         if (isActiveFilter.HasValue)
@@ -137,18 +135,12 @@ public class ProductRepository : IProductRepository
         if (sortBy == "best_selling")
         {
             items = await query
-                .Select(p => new
-                {
-                    Product = p,
-                    TotalSold = _context.OrderItems
-                        .Where(oi => oi.ProductId == p.Id)
-                        .Sum(oi => (int?)oi.Quantity) ?? 0
-                })
-                .OrderByDescending(x => x.TotalSold)
-                .ThenByDescending(x => x.Product.CreatedAt)
+                .OrderByDescending(p => _context.OrderItems
+                    .Where(oi => oi.ProductId == p.Id)
+                    .Sum(oi => (int?)oi.Quantity) ?? 0)
+                .ThenByDescending(p => p.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .Select(x => x.Product)
                 .ToListAsync(ct);
         }
         else
@@ -176,6 +168,15 @@ public class ProductRepository : IProductRepository
         return await _context.Products
             .Include(p => p.Sizes)
             .Where(p => ids.Contains(p.Id))
+            .ToListAsync(ct);
+    }
+
+    public async Task<List<Product>> GetActiveWithCategoryAsync(CancellationToken ct = default)
+    {
+        return await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => p.IsActive)
             .ToListAsync(ct);
     }
 

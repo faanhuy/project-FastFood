@@ -86,9 +86,12 @@ public static class DependencyInjection
         services.AddScoped<ILoyaltyRepository, LoyaltyRepository>();
         services.AddScoped<ILoyaltyService, LoyaltyService>();
         services.AddScoped<IOrderStockRestorer, OrderStockRestorer>();
+        services.AddScoped<IPopupBannerRepository, PopupBannerRepository>();
+        services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 
         // Kafka event backbone (Outbox pattern)
         services.AddScoped<IOutboxRepository, OutboxRepository>();
+        services.AddScoped<IInboxMessageRepository, InboxMessageRepository>();
         services.AddSingleton<IEventPublisher, KafkaEventPublisher>();
         services.AddHostedService<OutboxPublisherBackgroundService>();
 

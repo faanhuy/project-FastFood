@@ -67,10 +67,14 @@ public class ApplicationDbContext : DbContext
     public DbSet<FlashSaleItem> FlashSaleItems { get; set; }
     public DbSet<OrderFlashSaleUsage> OrderFlashSaleUsages { get; set; }
 
+    public DbSet<PopupBanner> PopupBanners { get; set; }
+    public DbSet<Feedback> Feedbacks { get; set; }
+
     public DbSet<LoyaltyAccount> LoyaltyAccounts { get; set; }
     public DbSet<PointTransaction> PointTransactions { get; set; }
 
     public DbSet<OutboxMessage> OutboxMessages { get; set; }
+    public DbSet<InboxMessage> InboxMessages { get; set; }
 
     private static readonly TimeZoneInfo _vnTz =
         TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");

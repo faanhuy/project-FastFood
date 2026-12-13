@@ -52,10 +52,20 @@ public class AppSettingRepository(ApplicationDbContext db, ICacheService cache) 
         if (existing is null)
             db.AppSettings.Add(setting);
         else
-            existing.SetValue(setting.Value);
+            existing.Update(setting.Value, setting.DataType, setting.Description);
 
         await db.SaveChangesAsync(ct);
         await cache.RemoveAsync(CacheKey(setting.Key), ct);
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct = default)
+    {
+        var existing = await db.AppSettings.FindAsync([key], ct);
+        if (existing is null) return;
+
+        db.AppSettings.Remove(existing);
+        await db.SaveChangesAsync(ct);
+        await cache.RemoveAsync(CacheKey(key), ct);
     }
 
     public async Task<IReadOnlyList<AppSetting>> GetAllAsync(CancellationToken ct = default)

@@ -73,6 +73,7 @@ public class OutboxPublisherBackgroundService(
         nameof(PaymentCompletedIntegrationEvent) => EventTopics.PaymentCompleted,
         nameof(PaymentFailedIntegrationEvent) => EventTopics.PaymentFailed,
         nameof(StoreStockChangedIntegrationEvent) => EventTopics.StoreStockChanged,
+        nameof(OrderReadyForDeliveryIntegrationEvent) => EventTopics.OrderReadyForDelivery,
         _ => throw new InvalidOperationException($"Unknown outbox event type: {eventType}")
     };
 }

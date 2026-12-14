@@ -45,7 +45,7 @@ export function InstallPrompt() {
   if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-80 bg-white rounded-xl shadow-lg border border-gray-200 p-4 z-50">
+    <div className="fixed bottom-24 left-4 right-4 z-50 rounded-xl border border-gray-200 bg-white p-4 shadow-lg sm:bottom-4 md:left-auto md:right-4 md:w-80">
       <div className="flex items-start gap-3">
         <div className="text-2xl">📱</div>
         <div className="flex-1 min-w-0">

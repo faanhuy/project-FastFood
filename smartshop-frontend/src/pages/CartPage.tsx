@@ -16,7 +16,7 @@ import type { EffectivePriceItem } from '../types/size';
 import { FiMinus, FiPlus, FiShoppingCart } from 'react-icons/fi';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { SkeletonProductCard } from '../components/Skeleton';
+import { SkeletonProductCard } from '../components/ui';
 import CouponInput from '../components/CouponInput';
 import type { ValidateCouponResult } from '../services/couponService';
 import { couponSession } from '../utils/couponSession';

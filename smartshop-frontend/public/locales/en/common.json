@@ -153,5 +153,8 @@
   "done": "Done",
   "saving": "Saving...",
   "update": "Update",
-  "admin": "Admin"
+  "admin": "Admin",
+  "mainNavigation": "Main navigation",
+  "accountMenu": "Account menu",
+  "language": "Language"
 }

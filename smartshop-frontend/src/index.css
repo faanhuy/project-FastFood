@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
 	/* Brand palette: chỉnh màu chủ đạo tại đây */
 	--color-rose-50: #fff1f2;
@@ -18,4 +20,82 @@
 	--color-amber-500: #f59e0b;
 	--color-amber-600: #d97706;
 	--color-amber-700: #b45309;
+
+	/* Token ngữ nghĩa — dùng các token này trong component mới.
+	   Giá trị light mode trỏ về palette rose/amber ở trên. */
+	--color-primary: var(--color-rose-600);
+	--color-primary-hover: var(--color-rose-700);
+	--color-primary-soft: var(--color-rose-50);
+	--color-primary-soft-hover: var(--color-rose-100);
+	--color-on-primary: #ffffff;
+	--color-accent: var(--color-amber-500);
+	--color-accent-strong: var(--color-amber-600);
+	--color-accent-soft: var(--color-amber-50);
+	--color-surface: #ffffff;
+	--color-surface-muted: #f9fafb;
+	--color-surface-sunken: #f3f4f6;
+	--color-border: #e5e7eb;
+	--color-border-strong: #d1d5db;
+	--color-text: #111827;
+	--color-text-muted: #4b5563;
+	--color-text-subtle: #6b7280;
+	--color-danger: #dc2626;
+	--color-danger-soft: #fef2f2;
+	--color-success: #16a34a;
+	--color-success-soft: #f0fdf4;
+	--color-warning: var(--color-amber-600);
+	--color-warning-soft: var(--color-amber-50);
+	--color-ring: var(--color-rose-400);
+}
+
+@layer utilities {
+	/* Nút wishlist: luôn hiện trên thiết bị không có hover (mobile),
+	   chỉ ẩn/hiện theo hover trên thiết bị có chuột. */
+	@media (hover: hover) {
+		.wishlist-hover-only {
+			opacity: 0;
+			transition: opacity 0.15s ease;
+		}
+		.group:hover .wishlist-hover-only,
+		.group:focus-within .wishlist-hover-only {
+			opacity: 1;
+		}
+	}
+}
+
+@layer base {
+	/* MobileTabBar cố định dưới màn hình — chừa chỗ để không che nội dung. */
+	@media (max-width: 639px) {
+		body.has-mobile-tabbar {
+			padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+		}
+	}
+
+	/* Dark mode đã chuẩn bị giá trị nhưng CHƯA bật.
+	   Khi cần dùng: thêm class "dark" vào <html>. */
+	.dark {
+		--color-primary: #fb7185;
+		--color-primary-hover: #fda4af;
+		--color-primary-soft: #3f0d1c;
+		--color-primary-soft-hover: #4c1023;
+		--color-on-primary: #1f0a10;
+		--color-accent: var(--color-amber-400);
+		--color-accent-strong: var(--color-amber-300);
+		--color-accent-soft: #2a1a05;
+		--color-surface: #18181b;
+		--color-surface-muted: #27272a;
+		--color-surface-sunken: #3f3f46;
+		--color-border: #3f3f46;
+		--color-border-strong: #52525b;
+		--color-text: #f4f4f5;
+		--color-text-muted: #a1a1aa;
+		--color-text-subtle: #8b8b94;
+		--color-danger: #f87171;
+		--color-danger-soft: #3f1212;
+		--color-success: #4ade80;
+		--color-success-soft: #0f2e1a;
+		--color-warning: var(--color-amber-300);
+		--color-warning-soft: #2a1a05;
+		--color-ring: var(--color-rose-300);
+	}
 }

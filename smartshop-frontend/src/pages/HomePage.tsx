@@ -7,11 +7,8 @@ import type { CategoryDto, PagedResult, ProductDto } from '../types/product';
 import type { FlashSaleDto } from '../types/flashSale';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { SkeletonProductCard } from '../components/Skeleton';
-import { FlashSaleBadge } from '../components/FlashSaleBadge';
-import WishlistButton from '../components/WishlistButton';
-import { formatPrice } from '../utils/formatters';
-import { getImageUrl } from '../utils/imageUrl';
+import { Button, SkeletonProductCard } from '../components/ui';
+import ProductCard from '../components/ProductCard';
 import { useFlashSaleStore } from '../store/useFlashSaleStore';
 
 const CATEGORY_PALETTES = [
@@ -59,12 +56,11 @@ export default function HomePage() {
   const [categories, setCategories] = useState<CategoryDto[]>([]);
   const [featuredProducts, setFeaturedProducts] = useState<PagedResult<ProductDto> | null>(null);
   const [flashSales, setFlashSales] = useState<FlashSaleDto[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(false);
-  const [productsLoading, setProductsLoading] = useState(false);
-  const [flashSalesLoading, setFlashSalesLoading] = useState(false);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [flashSalesLoading, setFlashSalesLoading] = useState(true);
 
   useEffect(() => {
-    setCategoriesLoading(true);
     categoryService
       .getCategories()
       .then(setCategories)
@@ -73,7 +69,6 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setProductsLoading(true);
     productService
       .getProducts({ page: 1, pageSize: 8, sortBy: 0 })
       .then(setFeaturedProducts)
@@ -82,7 +77,6 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setFlashSalesLoading(true);
     flashSaleService
       .getActive(1, 4)
       .then((result) => setFlashSales(result.items))
@@ -94,8 +88,8 @@ export default function HomePage() {
     navigate(`/products/${productSlug}`);
   };
 
-  const handleCategoryClick = (categorySlug: string) => {
-    navigate(`/products?categoryId=${categorySlug}`);
+  const handleCategoryClick = (categoryId: string) => {
+    navigate(`/products?categoryId=${categoryId}`);
   };
 
   return (
@@ -112,12 +106,14 @@ export default function HomePage() {
             <p className="text-lg md:text-xl opacity-90 mb-8 max-w-2xl mx-auto">
               {t('heroSubtitle')}
             </p>
-            <button
+            <Button
+              variant="secondary"
+              size="lg"
               onClick={() => navigate('/products')}
-              className="bg-white text-rose-600 font-semibold px-8 py-3 rounded-full hover:bg-rose-50 transition transform hover:scale-105 active:scale-95"
+              className="border-transparent shadow-sm hover:scale-105 active:scale-95 motion-safe:transition-transform"
             >
               {t('heroCta')}
-            </button>
+            </Button>
           </div>
         </section>
 
@@ -227,57 +223,22 @@ export default function HomePage() {
                 {featuredProducts.items.map((product) => {
                   const isInFlashSale = flashSaleMap[product.id];
                   return (
-                    <div
+                    <ProductCard
                       key={product.id}
-                      className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 hover:shadow-md hover:border-rose-200 transition group"
-                    >
-                      {/* Image */}
-                      <div className="relative aspect-square overflow-hidden bg-gray-100">
-                        <img
-                          src={getImageUrl(product.imageUrl)}
-                          alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition cursor-pointer"
+                      product={product}
+                      variant="grid"
+                      flashSale={isInFlashSale}
+                      action={
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          fullWidth
                           onClick={() => handleProductClick(product.slug)}
-                        />
-                        {isInFlashSale && (
-                          <div className="absolute top-3 right-3">
-                            <FlashSaleBadge item={isInFlashSale} />
-                          </div>
-                        )}
-                        <button
-                          className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <WishlistButton productId={product.id} />
-                        </button>
-                      </div>
-
-                      {/* Content */}
-                      <div className="p-4">
-                        <h3
-                          className="font-semibold text-gray-900 line-clamp-2 mb-2 cursor-pointer hover:text-rose-600 transition"
-                          onClick={() => handleProductClick(product.slug)}
-                        >
-                          {product.name}
-                        </h3>
-                        <div className="flex items-center gap-2 mb-3">
-                          <span className="text-lg font-bold text-rose-600">
-                            {formatPrice(product.price)}
-                          </span>
-                          {product.originalPrice > product.price && (
-                            <span className="text-sm text-gray-500 line-through">
-                              {formatPrice(product.originalPrice)}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          onClick={() => handleProductClick(product.slug)}
-                          className="w-full bg-rose-600 text-white font-medium py-2 rounded-full hover:bg-rose-700 transition active:scale-95"
                         >
                           {t('selectNow')}
-                        </button>
-                      </div>
-                    </div>
+                        </Button>
+                      }
+                    />
                   );
                 })}
               </div>

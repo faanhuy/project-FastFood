@@ -136,7 +136,7 @@ export default function ChatWidget() {
       {/* Floating toggle button */}
       <button
         onClick={toggleOpen}
-        className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-rose-500 hover:bg-rose-600 text-white rounded-full shadow-xl flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+        className="fixed bottom-24 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-rose-500 text-white shadow-xl transition-all hover:scale-105 hover:bg-rose-600 active:scale-95 sm:bottom-6 sm:right-6"
         title={isOpen ? t('closeAssistant') : t('assistant')}
       >
         {isOpen ? <FiX size={22} /> : <FiMessageCircle size={22} />}

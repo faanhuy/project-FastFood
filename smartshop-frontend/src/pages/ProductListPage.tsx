@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { categoryService, productService } from '../services/productService';
@@ -16,13 +16,9 @@ import { FiSearch, FiCpu } from 'react-icons/fi';
 import AISearchBar from '../components/AISearchBar';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { SkeletonProductCard } from '../components/Skeleton';
-import WishlistButton from '../components/WishlistButton';
+import { Button, SkeletonProductCard } from '../components/ui';
+import ProductCard from '../components/ProductCard';
 import ComboCard from '../components/ComboCard';
-import { FlashSaleBadge } from '../components/FlashSaleBadge';
-
-import { formatPrice } from '../utils/formatters';
-import { getImageUrl } from '../utils/imageUrl';
 
 export default function ProductListPage() {
   const { t } = useTranslation('product');
@@ -32,14 +28,19 @@ export default function ProductListPage() {
   const { isAuthenticated, refreshCartCount } = useAuthStore();
   const { selectedStore } = useStoreSelectionStore();
 
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [products, setProducts] = useState<PagedResult<ProductDto> | null>(null);
   const [combos, setCombos] = useState<CatalogItemDto[]>([]);
   const [categories, setCategories] = useState<CategoryDto[]>([]);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [aiMode, setAiMode] = useState(false);
-  const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
-  const [sortBy, setSortBy] = useState<number>(0);
+  // Bộ lọc danh mục / sắp xếp lấy trực tiếp từ URL để link chia sẻ và F5 giữ nguyên.
+  const categoryId = searchParams.get('categoryId') ?? undefined;
+  const sortParam = Number(searchParams.get('sort'));
+  const sortBy =
+    Number.isInteger(sortParam) && sortParam >= 0 && sortParam <= 5 ? sortParam : 0;
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [combosLoading, setCombosLoading] = useState(false);
@@ -124,8 +125,18 @@ export default function ProductListPage() {
     setSearch(searchInput.trim());
   };
 
+  /** Ghi bộ lọc hiện tại lên URL (replace để không làm rối lịch sử back). */
+  const syncFilters = (nextCategoryId: string | undefined, nextSort: number) => {
+    const params = new URLSearchParams(searchParams);
+    if (nextCategoryId) params.set('categoryId', nextCategoryId);
+    else params.delete('categoryId');
+    if (nextSort) params.set('sort', String(nextSort));
+    else params.delete('sort');
+    setSearchParams(params, { replace: true });
+  };
+
   const handleCategoryChange = (id: string | undefined) => {
-    setCategoryId(id);
+    syncFilters(id, sortBy);
     setPage(1);
     setShowComboView(false);
   };
@@ -133,13 +144,13 @@ export default function ProductListPage() {
   const handleToggleComboView = () => {
     setShowComboView((v) => !v);
     if (!showComboView) {
-      setCategoryId(undefined);
+      syncFilters(undefined, sortBy);
       setComboSearch('');
     }
   };
 
   const handleSortChange = (value: number) => {
-    setSortBy(value);
+    syncFilters(categoryId, value);
     setPage(1);
   };
 
@@ -208,24 +219,34 @@ export default function ProductListPage() {
         </div>
       </Navbar>
 
-      <div className="max-w-7xl mx-auto px-4 py-6 flex gap-6">
-        {/* Sidebar Categories */}
-        <aside className="w-48 shrink-0">
-          <h3 className="font-semibold text-gray-700 mb-3">{t('categoryHeader')}</h3>
-          <ul className="space-y-1">
-            <li>
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 md:flex-row md:gap-6">
+        {/* Sidebar Categories — mobile: dải chip cuộn ngang, desktop: cột dọc */}
+        <aside className="md:w-48 md:shrink-0">
+          <h3 className="mb-2 font-semibold text-gray-700 md:mb-3">{t('categoryHeader')}</h3>
+          <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:block md:space-y-1 md:overflow-visible md:px-0 md:pb-0">
+            <li className="shrink-0 md:shrink">
               <button
                 onClick={() => handleCategoryChange(undefined)}
-                className={`w-full text-left px-3 py-1.5 rounded text-sm ${!categoryId && !showComboView ? 'bg-rose-100 text-rose-700 font-medium' : 'text-gray-600 hover:bg-gray-100'}`}
+                aria-pressed={!categoryId && !showComboView}
+                className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors md:w-full md:rounded md:border-0 md:text-left ${
+                  !categoryId && !showComboView
+                    ? 'border-rose-200 bg-rose-100 font-medium text-rose-700'
+                    : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100 md:border-0'
+                }`}
               >
                 {tCommon('all')}
               </button>
             </li>
             {categories.map((cat) => (
-              <li key={cat.id}>
+              <li key={cat.id} className="shrink-0 md:shrink">
                 <button
                   onClick={() => handleCategoryChange(cat.id)}
-                  className={`w-full text-left px-3 py-1.5 rounded text-sm ${categoryId === cat.id && !showComboView ? 'bg-rose-100 text-rose-700 font-medium' : 'text-gray-600 hover:bg-gray-100'}`}
+                  aria-pressed={categoryId === cat.id && !showComboView}
+                  className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors md:w-full md:rounded md:border-0 md:text-left ${
+                    categoryId === cat.id && !showComboView
+                      ? 'border-rose-200 bg-rose-100 font-medium text-rose-700'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100 md:border-0'
+                  }`}
                 >
                   {cat.name}
                 </button>
@@ -236,16 +257,17 @@ export default function ProductListPage() {
           {combos.length > 0 && (
             <div className="mt-5">
               <div className="border-t border-gray-100 pt-4">
-                <h3 className="font-semibold text-gray-700 mb-2">{t('specialCombos')}</h3>
+                <h3 className="mb-2 font-semibold text-gray-700">{t('specialCombos')}</h3>
                 <button
                   onClick={handleToggleComboView}
-                  className={`w-full text-left px-3 py-1.5 rounded text-sm flex items-center gap-2 transition-colors ${
+                  aria-pressed={showComboView}
+                  className={`flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm transition-colors ${
                     showComboView
-                      ? 'bg-amber-100 text-amber-700 font-medium'
+                      ? 'bg-amber-100 font-medium text-amber-700'
                       : 'text-gray-600 hover:bg-gray-100'
                   }`}
                 >
-                  <span>🎁</span>
+                  <span aria-hidden="true">🎁</span>
                   <span>{t('viewAllCombos', { count: combos.length })}</span>
                 </button>
               </div>
@@ -402,77 +424,55 @@ export default function ProductListPage() {
                   const outOfStock = stock === 0;
                   const quickAddDisabled = addingId === product.id || outOfStock || stockLoading;
                   const flashSale = flashSaleMap[product.id];
-                  const displayPrice = flashSale ? flashSale.salePrice : (product.effectivePrice ?? product.price);
-                  const hasDiscount = displayPrice < product.price;
 
                   return (
-                  <Link
-                    key={product.id}
-                    to={`/products/${product.slug}`}
-                    className={`relative bg-white rounded-xl shadow-sm hover:shadow-lg hover:-translate-y-1 hover:border-rose-200 border border-transparent transition-all duration-200 p-3 flex flex-col group cursor-pointer ${
-                      outOfStock ? 'opacity-75' : ''
-                    } ${flashSale ? 'border-orange-200 ring-1 ring-orange-200' : ''}`}
-                  >
-                    <div className="absolute top-2 right-2">
-                      <WishlistButton productId={product.id} />
-                    </div>
-                    {outOfStock && (
-                      <span className="absolute left-2 top-2 rounded-full bg-gray-900/80 px-2 py-0.5 text-[11px] font-medium text-white">
-                        {t('outOfStock')}
-                      </span>
-                    )}
-                    <div className="bg-gray-100 rounded-lg h-36 flex items-center justify-center mb-3 overflow-hidden">
-                      {product.imageUrl ? (
-                        <img src={getImageUrl(product.imageUrl)} alt={product.name} className="h-full w-full object-contain" />
-                      ) : (
-                        <span className="text-gray-300 text-4xl">🍔</span>
-                      )}
-                    </div>
-                    <p className="text-sm font-medium text-gray-800 line-clamp-2 flex-1">{product.name}</p>
-                    <div className="mt-2">
-                      {flashSale ? (
-                        <div className="mb-1.5">
-                          <FlashSaleBadge
-                            item={flashSale}
-                            onExpire={() => setFlashSaleMap((prev) => { const n = { ...prev }; delete n[product.id]; return n; })}
-                          />
-                        </div>
-                      ) : null}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-rose-600 font-bold text-sm">{formatPrice(displayPrice)}</span>
-                        {hasDiscount && (
-                          <span className="rounded-full bg-red-100 text-red-600 px-1.5 py-0.5 text-[10px] font-bold">
-                            -{Math.round((1 - displayPrice / product.price) * 100)}%
-                          </span>
-                        )}
-                      </div>
-                      {hasDiscount && (
-                        <p className="text-gray-400 text-xs line-through">{formatPrice(product.price)}</p>
-                      )}
-                      {selectedStore && (
-                        <p className={`mt-1 text-xs ${outOfStock ? 'text-red-500' : 'text-green-600'}`}>
-                          {stockLoading && stock === undefined
-                            ? t('checkingStock')
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      variant="grid"
+                      flashSale={flashSale}
+                      outOfStock={outOfStock}
+                      onFlashSaleExpire={() =>
+                        setFlashSaleMap((prev) => {
+                          const next = { ...prev };
+                          delete next[product.id];
+                          return next;
+                        })
+                      }
+                      footer={
+                        selectedStore ? (
+                          <p
+                            className={`mt-1 text-xs ${
+                              outOfStock ? 'text-red-500' : 'text-green-600'
+                            }`}
+                          >
+                            {stockLoading && stock === undefined
+                              ? t('checkingStock')
+                              : outOfStock
+                              ? t('outOfStockAtBranch')
+                              : t('stockLeft', { count: stock ?? 0 })}
+                          </p>
+                        ) : null
+                      }
+                      action={
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          fullWidth
+                          onClick={(e) => handleQuickAdd(e, product)}
+                          disabled={quickAddDisabled}
+                          loading={addingId === product.id}
+                        >
+                          {addingId === product.id
+                            ? t('adding')
                             : outOfStock
-                            ? t('outOfStockAtBranch')
-                            : t('stockLeft', { count: stock ?? 0 })}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      onClick={(e) => handleQuickAdd(e, product)}
-                      disabled={quickAddDisabled}
-                      className="mt-2 w-full text-xs bg-rose-600 text-white rounded-lg py-1.5 hover:bg-rose-700 disabled:opacity-50 transition-colors"
-                    >
-                      {addingId === product.id
-                        ? t('adding')
-                        : outOfStock
-                        ? t('outOfStock')
-                        : product.hasSizes
-                        ? t('selectSize')
-                        : t('addItem')}
-                    </button>
-                  </Link>
+                            ? t('outOfStock')
+                            : product.hasSizes
+                            ? t('selectSize')
+                            : t('addItem')}
+                        </Button>
+                      }
+                    />
                   );
                 })}
               </div>

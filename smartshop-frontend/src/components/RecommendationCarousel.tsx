@@ -1,13 +1,10 @@
 import { useEffect, useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { FiChevronLeft, FiChevronRight, FiAlertCircle } from 'react-icons/fi';
 import { aiService } from '../services/aiService';
 import type { ProductDto } from '../types/product';
-import { formatPrice } from '../utils/formatters';
-import { getImageUrl } from '../utils/imageUrl';
 import { useFlashSaleMap } from '../hooks/useFlashSaleMap';
-import { FlashSaleBadge } from './FlashSaleBadge';
+import ProductCard from './ProductCard';
 
 interface RecommendationCarouselProps {
   productId: string;
@@ -15,24 +12,39 @@ interface RecommendationCarouselProps {
 
 export default function RecommendationCarousel({ productId }: RecommendationCarouselProps) {
   const { t } = useTranslation('product');
-  const [recommendations, setRecommendations] = useState<ProductDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  /** Kết quả gắn với productId để biết khi nào dữ liệu còn cũ (không cần setState trong effect). */
+  const [result, setResult] = useState<{
+    productId: string;
+    items: ProductDto[];
+    errorMsg: string | null;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { flashSaleMap, expireItem } = useFlashSaleMap();
 
   useEffect(() => {
-    setLoading(true);
-    setErrorMsg(null);
+    let cancelled = false;
     aiService
       .getRecommendations(productId, 5)
-      .then(setRecommendations)
-      .catch((err) => {
-        setRecommendations([]);
-        setErrorMsg(aiService.extractErrorMessage(err, t('recommendationsLoadFailed')));
+      .then((items) => {
+        if (!cancelled) setResult({ productId, items, errorMsg: null });
       })
-      .finally(() => setLoading(false));
-  }, [productId]);
+      .catch((err) => {
+        if (cancelled) return;
+        setResult({
+          productId,
+          items: [],
+          errorMsg: aiService.extractErrorMessage(err, t('recommendationsLoadFailed')),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, t]);
+
+  const isCurrent = result?.productId === productId;
+  const loading = !isCurrent;
+  const recommendations = isCurrent ? result.items : [];
+  const errorMsg = isCurrent ? result.errorMsg : null;
 
   const scroll = (dir: 'left' | 'right') => {
     if (!scrollRef.current) return;
@@ -72,16 +84,20 @@ export default function RecommendationCarousel({ productId }: RecommendationCaro
         <h2 className="text-base font-semibold text-gray-800">{t('recommendedDishes')}</h2>
         <div className="flex gap-1">
           <button
+            type="button"
             onClick={() => scroll('left')}
-            className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-500"
+            aria-label={t('scrollRecommendationsPrev')}
+            className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <FiChevronLeft size={16} />
+            <FiChevronLeft size={16} aria-hidden="true" />
           </button>
           <button
+            type="button"
             onClick={() => scroll('right')}
-            className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-500"
+            aria-label={t('scrollRecommendationsNext')}
+            className="p-1.5 rounded-lg border hover:bg-gray-50 text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <FiChevronRight size={16} />
+            <FiChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -91,56 +107,15 @@ export default function RecommendationCarousel({ productId }: RecommendationCaro
         className="flex gap-4 overflow-x-auto pb-2"
         style={{ scrollbarWidth: 'none' }}
       >
-        {recommendations.map((product) => {
-          const flashSale = flashSaleMap[product.id];
-          const displayPrice = flashSale
-            ? flashSale.salePrice
-            : (product.effectivePrice ?? product.price);
-          const hasDiscount = displayPrice < product.price;
-
-          return (
-            <Link
-              key={product.id}
-              to={`/products/${product.slug}`}
-              className={`w-48 shrink-0 bg-white rounded-xl shadow-sm border p-3 hover:shadow-md transition-shadow ${
-                flashSale ? 'border-orange-200 ring-1 ring-orange-200' : 'border-gray-100'
-              }`}
-            >
-              <div className="h-28 bg-gray-100 rounded-lg flex items-center justify-center mb-2 overflow-hidden">
-                {product.imageUrl ? (
-                  <img
-                    src={getImageUrl(product.imageUrl)}
-                    alt={product.name}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-4xl">🍔</span>
-                )}
-              </div>
-              <p className="text-xs font-medium text-gray-800 line-clamp-2 leading-snug">
-                {product.name}
-              </p>
-              <div className="mt-1">
-                {flashSale && (
-                  <div className="mb-1">
-                    <FlashSaleBadge item={flashSale} onExpire={() => expireItem(product.id)} />
-                  </div>
-                )}
-                <div className="flex items-baseline gap-1.5 flex-wrap">
-                  <p className="text-sm font-bold text-rose-600">{formatPrice(displayPrice)}</p>
-                  {hasDiscount && (
-                    <span className="rounded-full bg-red-100 text-red-600 px-1 py-0.5 text-[10px] font-bold">
-                      -{Math.round((1 - displayPrice / product.price) * 100)}%
-                    </span>
-                  )}
-                </div>
-                {hasDiscount && (
-                  <p className="text-[11px] text-gray-400 line-through">{formatPrice(product.price)}</p>
-                )}
-              </div>
-            </Link>
-          );
-        })}
+        {recommendations.map((product) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            variant="carousel"
+            flashSale={flashSaleMap[product.id]}
+            onFlashSaleExpire={() => expireItem(product.id)}
+          />
+        ))}
       </div>
     </div>
   );

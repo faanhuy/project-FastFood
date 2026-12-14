@@ -20,10 +20,8 @@ import Footer from '../components/Footer';
 import StoreSelectorModal from '../components/StoreSelectorModal';
 import ImageGallery from '../components/ImageGallery';
 import { CountdownTimer } from '../components/CountdownTimer';
+import { PriceTag } from '../components/ui';
 import { getImageUrl } from '../utils/imageUrl';
-
-const formatPrice = (price: number) =>
-  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
 
 export default function ProductDetailPage() {
   const { t } = useTranslation(['product', 'toast', 'common']);
@@ -225,11 +223,7 @@ export default function ProductDetailPage() {
     return product?.effectivePrice ?? product?.price ?? 0;
   })();
 
-  const originalDisplayPrice = displayPrice < product!.price ? product!.price : null;
-  const hasDiscount = originalDisplayPrice !== null;
-  const discountPercent = hasDiscount
-    ? Math.round(((originalDisplayPrice - displayPrice) / originalDisplayPrice) * 100)
-    : 0;
+  const originalDisplayPrice = displayPrice < product.price ? product.price : null;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -267,19 +261,13 @@ export default function ProductDetailPage() {
           <div className="flex-1 flex flex-col">
             <h1 className="text-xl font-bold text-gray-900">{product.name}</h1>
 
-            <div className="mt-3 flex items-center gap-3 flex-wrap">
-              <span className="text-2xl font-bold text-rose-600">{formatPrice(displayPrice)}</span>
-              {hasDiscount && originalDisplayPrice && (
-                <>
-                  <span className="text-gray-400 line-through text-sm">{formatPrice(originalDisplayPrice)}</span>
-                  {discountPercent > 0 && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${activeFlashSaleItem ? 'bg-orange-100 text-orange-600' : 'bg-red-100 text-red-600'}`}>
-                      -{discountPercent}%
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+            <PriceTag
+              price={displayPrice}
+              originalPrice={originalDisplayPrice}
+              size="lg"
+              showDiscount
+              className="mt-3"
+            />
             {activeFlashSaleItem && (
               <div className="mt-1.5 inline-flex items-center gap-1.5 bg-orange-50 border border-orange-200 text-orange-700 text-xs px-2.5 py-1 rounded-full">
                 <span>{'⚡'}</span>

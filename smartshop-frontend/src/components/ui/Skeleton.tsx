@@ -79,3 +79,60 @@ export const SkeletonCard: React.FC<{ count?: number }> = ({
     </div>
   );
 };
+
+/** Khối xám đơn lẻ — dùng cho các skeleton có layout riêng. */
+const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div className={`animate-pulse bg-gray-200 rounded ${className}`} />
+);
+
+export const SkeletonProductCard: React.FC = () => {
+  return (
+    <div className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 p-3">
+      <SkeletonBlock className="w-full aspect-square mb-3" />
+      <SkeletonBlock className="h-4 w-3/4 mb-2" />
+      <SkeletonBlock className="h-3 w-1/2 mb-3" />
+      <SkeletonBlock className="h-8 w-full rounded-full" />
+    </div>
+  );
+};
+
+export const SkeletonCartSummary: React.FC = () => {
+  return (
+    <div className="bg-white rounded-2xl shadow-sm p-6 space-y-3">
+      <SkeletonBlock className="h-5 w-1/3 mb-4" />
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="flex items-center gap-3">
+          <SkeletonBlock className="w-10 h-10 rounded-lg shrink-0" />
+          <div className="flex-1 space-y-1.5">
+            <SkeletonBlock className="h-3 w-3/4" />
+            <SkeletonBlock className="h-3 w-1/2" />
+          </div>
+          <SkeletonBlock className="h-4 w-14 shrink-0" />
+        </div>
+      ))}
+      <div className="border-t pt-3 space-y-2">
+        <SkeletonBlock className="h-3 w-full" />
+        <SkeletonBlock className="h-3 w-full" />
+        <SkeletonBlock className="h-5 w-full" />
+      </div>
+    </div>
+  );
+};
+
+export const SkeletonAddressList: React.FC = () => {
+  return (
+    <div className="space-y-2">
+      {[1, 2].map((i) => (
+        <div key={i} className="p-3 rounded-xl border-2 border-gray-100">
+          <div className="flex items-start gap-3">
+            <SkeletonBlock className="w-4 h-4 rounded-full mt-0.5 shrink-0" />
+            <div className="flex-1 space-y-1.5">
+              <SkeletonBlock className="h-3 w-1/2" />
+              <SkeletonBlock className="h-3 w-3/4" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};

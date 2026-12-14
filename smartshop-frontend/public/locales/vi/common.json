@@ -153,5 +153,8 @@
   "done": "Xong",
   "saving": "Đang lưu...",
   "update": "Cập nhật",
-  "admin": "Quản trị viên"
+  "admin": "Quản trị viên",
+  "mainNavigation": "Điều hướng chính",
+  "accountMenu": "Menu tài khoản",
+  "language": "Ngôn ngữ"
 }

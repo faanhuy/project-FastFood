@@ -56,7 +56,9 @@ export default function WishlistButton({ productId, className = '' }: WishlistBu
       onClick={handleToggle}
       disabled={loading}
       title={isInWishlist ? t('removeFromWishlist') : t('addToWishlist')}
-      className={`p-1.5 rounded-full transition-colors disabled:opacity-50 ${
+      aria-label={isInWishlist ? t('removeFromWishlist') : t('addToWishlist')}
+      aria-pressed={isInWishlist}
+      className={`p-1.5 rounded-full transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         isInWishlist
           ? 'text-rose-600 hover:text-rose-700'
           : 'text-gray-400 hover:text-rose-500'

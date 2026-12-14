@@ -16,6 +16,7 @@ import { getImageUrl } from '../utils/imageUrl';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import CreateReturnRequestModal from '../components/returns/CreateReturnRequestModal';
+import { useConfirm } from '../hooks/useConfirm';
 
 // Payment method labels are now handled by i18n keys paymentMethodCOD, paymentMethodVNPay, paymentMethodBankTransfer
 
@@ -32,6 +33,7 @@ export default function OrderDetailPage() {
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [existingReturnRequest, setExistingReturnRequest] = useState<ReturnRequestDto | null>(null);
   const navigate = useNavigate();
+  const { confirm, ConfirmDialog } = useConfirm();
 
   useEffect(() => {
     if (!id) return;
@@ -97,7 +99,14 @@ export default function OrderDetailPage() {
 
   const handleCancel = async () => {
     if (!order) return;
-    if (!confirm(t('cancelOrderConfirm'))) return;
+    const ok = await confirm({
+      title: t('cancelOrder'),
+      message: t('cancelOrderConfirm'),
+      variant: 'danger',
+      confirmLabel: t('cancelOrder'),
+      cancelLabel: t('common:cancel'),
+    });
+    if (!ok) return;
     setCancelling(true);
     try {
       await orderService.cancelOrder(order.id);
@@ -355,6 +364,7 @@ export default function OrderDetailPage() {
           onSuccess={handleReturnSuccess}
         />
       </div>
+      <ConfirmDialog />
       <Footer />
     </div>
   );

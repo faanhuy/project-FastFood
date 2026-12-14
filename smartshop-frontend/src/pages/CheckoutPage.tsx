@@ -14,7 +14,7 @@ import type { EffectivePriceItem } from '../types/size';
 import type { LoyaltyAccountDto } from '../types/loyalty';
 import { FiArrowLeft, FiShoppingBag, FiMapPin, FiRepeat } from 'react-icons/fi';
 import { getApiError } from '../utils/errorHandler';
-import { SkeletonCartSummary, SkeletonAddressList } from '../components/Skeleton';
+import { SkeletonCartSummary, SkeletonAddressList } from '../components/ui';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { couponSession } from '../utils/couponSession';

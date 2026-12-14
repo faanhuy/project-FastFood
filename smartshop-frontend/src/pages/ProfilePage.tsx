@@ -23,6 +23,7 @@ import ImageUploadField from '@/components/common/ImageUploadField';
 import { AddressSelector, type AddressSelection } from '@/components/AddressSelector';
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { PointHistoryList } from '@/components/PointHistoryList';
+import { useConfirm } from '@/hooks/useConfirm';
 
 type Tab = 'profile' | 'addresses' | 'security' | 'loyalty';
 
@@ -302,6 +303,7 @@ function AddressModal({ initial, onClose, onSaved }: AddressModalProps) {
 export default function ProfilePage() {
   const { t } = useTranslation(['common', 'toast']);
   const { updateUser } = useAuthStore();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [activeTab, setActiveTab] = useState<Tab>('profile');
 
   // Profile state
@@ -385,7 +387,14 @@ export default function ProfilePage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm(t('toast:addressDeleteConfirm'))) return;
+    const ok = await confirm({
+      title: t('common:delete'),
+      message: t('toast:addressDeleteConfirm'),
+      variant: 'danger',
+      confirmLabel: t('common:delete'),
+      cancelLabel: t('common:cancel'),
+    });
+    if (!ok) return;
     try {
       await addressService.remove(id);
       toast.success(t('toast:addressDeleted'));
@@ -648,6 +657,8 @@ export default function ProfilePage() {
           onSaved={fetchAddresses}
         />
       )}
+
+      <ConfirmDialog />
     </div>
   );
 }

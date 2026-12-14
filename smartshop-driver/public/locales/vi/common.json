@@ -1,0 +1,23 @@
+{
+  "appName": "SmartShop Driver",
+  "loading": "Đang tải...",
+  "retry": "Thử lại",
+  "cancel": "Hủy",
+  "confirm": "Xác nhận",
+  "processing": "Đang xử lý...",
+  "genericError": "Có lỗi xảy ra",
+  "error": {
+    "auth_email_not_verified": "Email {{email}} chưa được xác thực. Vui lòng mở ứng dụng web SmartShop để xác thực email rồi đăng nhập lại.",
+    "delivery_courier_already_exists": "Shipper cho người dùng này đã tồn tại.",
+    "delivery_shipment_invalid_status": "Trạng thái vận đơn không hợp lệ: {{status}}.",
+    "delivery_courier_wrong_store": "Shipper không phục vụ chi nhánh của vận đơn này.",
+    "delivery_shipment_not_owned": "Bạn chỉ được cập nhật vận đơn của mình.",
+    "delivery_failure_reason_required": "Vui lòng nhập lý do giao thất bại.",
+    "delivery_shipment_invalid_transition": "Không thể chuyển trạng thái từ {{from}} sang {{to}}.",
+    "delivery_cod_remittance_confirmed": "Phiếu đối soát COD này đã được xác nhận.",
+    "delivery_cod_mismatch": "Tiền COD không khớp: phải thu {{expected}}, thực thu {{collected}}.",
+    "delivery_shipment_taken": "Đơn này vừa được người khác nhận.",
+    "delivery_shipment_expired": "Đơn đã quá hạn nhận, admin sẽ xử lý."
+  },
+  "logout": "Đăng xuất"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "SmartShop Driver",
+  "short_name": "SS Driver",
+  "description": "Ứng dụng giao hàng cho tài xế SmartShop",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

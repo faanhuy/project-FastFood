@@ -1,0 +1,23 @@
+{
+  "appName": "SmartShop Driver",
+  "loading": "Loading...",
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "processing": "Processing...",
+  "genericError": "Something went wrong",
+  "error": {
+    "auth_email_not_verified": "Email {{email}} is not verified. Please verify it in the SmartShop web app, then sign in again.",
+    "delivery_courier_already_exists": "A courier profile already exists for this user.",
+    "delivery_shipment_invalid_status": "Invalid shipment status: {{status}}.",
+    "delivery_courier_wrong_store": "The courier does not serve this shipment's branch.",
+    "delivery_shipment_not_owned": "You can only update your own shipments.",
+    "delivery_failure_reason_required": "A delivery failure reason is required.",
+    "delivery_shipment_invalid_transition": "Cannot change status from {{from}} to {{to}}.",
+    "delivery_cod_remittance_confirmed": "This COD remittance is already confirmed.",
+    "delivery_cod_mismatch": "COD mismatch: expected {{expected}}, collected {{collected}}.",
+    "delivery_shipment_taken": "This shipment was just taken by someone else.",
+    "delivery_shipment_expired": "This shipment is past its claim deadline; dispatch will handle it."
+  },
+  "logout": "Log out"
+}

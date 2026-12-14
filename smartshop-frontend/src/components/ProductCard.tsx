@@ -63,7 +63,7 @@ export default function ProductCard({
         : null;
 
   const cardClassName = [
-    'relative flex flex-col bg-white transition-all duration-200 group',
+    'relative isolate flex flex-col bg-white transition-all duration-200 group',
     'hover:shadow-lg hover:border-rose-200',
     variantClasses[variant],
     outOfStock ? 'opacity-75' : '',

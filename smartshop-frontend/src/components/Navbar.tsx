@@ -93,7 +93,7 @@ export default function Navbar({ children }: NavbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-t-4 border-gray-100 border-t-rose-500 bg-white/90 shadow-sm backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-t-4 border-gray-100 border-t-rose-500 bg-white/90 shadow-sm backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:gap-4">
           {/* Logo */}
           <Link

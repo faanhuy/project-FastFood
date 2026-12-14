@@ -133,7 +133,7 @@ export default function WishlistPage() {
                 <Link
                   key={item.productId}
                   to={`/products/${item.slug}`}
-                  className={`relative bg-white rounded-xl shadow-sm hover:shadow-lg hover:-translate-y-1 hover:border-rose-200 border border-transparent transition-all duration-200 p-3 flex flex-col group cursor-pointer ${
+                  className={`relative isolate bg-white rounded-xl shadow-sm hover:shadow-lg hover:-translate-y-1 hover:border-rose-200 border border-transparent transition-all duration-200 p-3 flex flex-col group cursor-pointer ${
                     !item.isInStock ? 'opacity-75' : ''
                   } ${flashSale ? 'border-orange-200 ring-1 ring-orange-200' : ''}`}
                 >

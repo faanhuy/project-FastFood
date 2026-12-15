@@ -7,6 +7,7 @@ import {
   FiLock, FiShield, FiEye, FiEyeOff,
 } from 'react-icons/fi';
 import Navbar from '../components/Navbar';
+import { PageLoading } from '../components/ui';
 import Footer from '../components/Footer';
 import { userService, type UserProfileDto } from '../services/userService';
 import { authService } from '../services/authService';
@@ -24,6 +25,7 @@ import { AddressSelector, type AddressSelection } from '@/components/AddressSele
 import { LoyaltyCard } from '@/components/LoyaltyCard';
 import { PointHistoryList } from '@/components/PointHistoryList';
 import { useConfirm } from '@/hooks/useConfirm';
+import { COMMON_ROLE_LABEL_KEYS } from '@/utils/userRole';
 
 type Tab = 'profile' | 'addresses' | 'security' | 'loyalty';
 
@@ -382,7 +384,7 @@ export default function ProfilePage() {
       toast.success(t('toast:addressDefaultSet'));
       fetchAddresses();
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? t('common:error'));
+      toast.error(err.response?.data?.message ?? t('common:genericError'));
     }
   };
 
@@ -407,7 +409,7 @@ export default function ProfilePage() {
   if (loading) return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
-      <div className="p-8 text-center text-gray-400">{t('common:loading')}</div>
+      <PageLoading label={t('common:loading')} />
     </div>
   );
 
@@ -499,7 +501,7 @@ export default function ProfilePage() {
               </div>
               <div className="flex items-center gap-3 text-sm text-gray-600">
                 <FiUser size={16} className="text-gray-400 shrink-0" />
-                <span className="capitalize">{profile?.role === 'Admin' ? t('common:roleAdmin') : t('common:roleCustomer')}</span>
+                <span className="capitalize">{t(COMMON_ROLE_LABEL_KEYS[profile?.role ?? ''] ?? 'common:roleCustomer')}</span>
               </div>
               <div className="flex items-center gap-3 text-sm text-gray-600">
                 <FiCalendar size={16} className="text-gray-400 shrink-0" />

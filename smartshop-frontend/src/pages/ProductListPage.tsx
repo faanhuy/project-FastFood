@@ -6,42 +6,57 @@ import { categoryService, productService } from '../services/productService';
 import { catalogService } from '../services/catalogService';
 import { cartService } from '../services/cartService';
 import { storeService } from '../services/storeService';
-import { flashSaleService } from '../services/flashSaleService';
+import { useFlashSaleStore } from '../store/useFlashSaleStore';
 import { useAuthStore } from '../store/authStore';
 import { useStoreSelectionStore } from '../store/useStoreSelectionStore';
 import type { CategoryDto, PagedResult, ProductDto } from '../types/product';
 import type { CatalogItemDto } from '../types/catalog';
-import type { FlashSaleItemDto } from '../types/flashSale';
 import { FiSearch, FiCpu } from 'react-icons/fi';
 import AISearchBar from '../components/AISearchBar';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { Button, SkeletonProductCard } from '../components/ui';
+import { Button, PageLoading } from '../components/ui';
 import ProductCard from '../components/ProductCard';
 import ComboCard from '../components/ComboCard';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { useAuthGate } from '../hooks/useAuthGate';
+
+const PRICE_RANGES = [
+  { key: 'under50', min: undefined, max: 50000 },
+  { key: '50to100', min: 50000, max: 100000 },
+  { key: '100to200', min: 100000, max: 200000 },
+  { key: 'over200', min: 200000, max: undefined },
+] as const;
 
 export default function ProductListPage() {
   const { t } = useTranslation('product');
   const { t: tCommon } = useTranslation('common');
   const { t: tToast } = useTranslation('toast');
   const navigate = useNavigate();
-  const { isAuthenticated, refreshCartCount } = useAuthStore();
+  const { refreshCartCount } = useAuthStore();
   const { selectedStore } = useStoreSelectionStore();
 
   const [searchParams, setSearchParams] = useSearchParams();
+  usePageMeta({ title: t('bannerTitle'), description: t('bannerSub') });
 
-  const [products, setProducts] = useState<PagedResult<ProductDto> | null>(null);
-  const [combos, setCombos] = useState<CatalogItemDto[]>([]);
-  const [categories, setCategories] = useState<CategoryDto[]>([]);
-  const [search, setSearch] = useState('');
-  const [searchInput, setSearchInput] = useState('');
-  const [aiMode, setAiMode] = useState(false);
-  // Bộ lọc danh mục / sắp xếp lấy trực tiếp từ URL để link chia sẻ và F5 giữ nguyên.
+  // Toàn bộ filter nằm trên URL: F5, back/forward và link chia sẻ giữ nguyên.
   const categoryId = searchParams.get('categoryId') ?? undefined;
   const sortParam = Number(searchParams.get('sort'));
   const sortBy =
     Number.isInteger(sortParam) && sortParam >= 0 && sortParam <= 5 ? sortParam : 0;
-  const [page, setPage] = useState(1);
+  const search = searchParams.get('q') ?? '';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const minPriceParam = Number(searchParams.get('minPrice'));
+  const priceMin = minPriceParam > 0 ? minPriceParam : undefined;
+  const maxPriceParam = Number(searchParams.get('maxPrice'));
+  const priceMax = maxPriceParam > 0 ? maxPriceParam : undefined;
+  const inStockOnly = searchParams.get('inStock') === '1';
+
+  const [products, setProducts] = useState<PagedResult<ProductDto> | null>(null);
+  const [combos, setCombos] = useState<CatalogItemDto[]>([]);
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
+  const [searchInput, setSearchInput] = useState(search);
+  const [aiMode, setAiMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [combosLoading, setCombosLoading] = useState(false);
   const [stockLoading, setStockLoading] = useState(false);
@@ -49,27 +64,12 @@ export default function ProductListPage() {
   const [addingId, setAddingId] = useState<string | null>(null);
   const [showComboView, setShowComboView] = useState(false);
   const [comboSearch, setComboSearch] = useState('');
-  const [flashSaleMap, setFlashSaleMap] = useState<Record<string, FlashSaleItemDto & { flashSaleName: string; remainingSeconds: number }>>(
-    {}
-  );
+
+  const { flashSaleMap, fetchIfStale, expireItem } = useFlashSaleStore();
 
   useEffect(() => {
-    flashSaleService
-      .getActive(1, 100)
-      .then((result) => {
-        const map: Record<string, FlashSaleItemDto & { flashSaleName: string; remainingSeconds: number }> = {};
-        for (const fs of result.items) {
-          for (const item of fs.items) {
-            const existing = map[item.productId];
-            if (!existing || item.salePrice < existing.salePrice) {
-              map[item.productId] = { ...item, flashSaleName: fs.name, remainingSeconds: fs.remainingSeconds };
-            }
-          }
-        }
-        setFlashSaleMap(map);
-      })
-      .catch(() => {});
-  }, []);
+    fetchIfStale();
+  }, [fetchIfStale]);
 
   useEffect(() => {
     categoryService.getCategories().then(setCategories).catch(console.error);
@@ -87,11 +87,20 @@ export default function ProductListPage() {
   useEffect(() => {
     setLoading(true);
     productService
-      .getProducts({ page, pageSize: 12, categoryId, search: search || undefined, sortBy, storeId: selectedStore?.id })
+      .getProducts({
+        page,
+        pageSize: 12,
+        categoryId,
+        search: search || undefined,
+        sortBy,
+        storeId: selectedStore?.id,
+        priceMin,
+        priceMax,
+      })
       .then(setProducts)
-      .catch(console.error)
+      .catch(() => setProducts(null))
       .finally(() => setLoading(false));
-  }, [page, categoryId, search, sortBy, selectedStore]);
+  }, [page, categoryId, search, sortBy, selectedStore, priceMin, priceMax]);
 
   useEffect(() => {
     const visibleProducts = products?.items ?? [];
@@ -119,11 +128,38 @@ export default function ProductListPage() {
     };
   }, [products, selectedStore]);
 
+  /** Ghi 1 filter lên URL và luôn quay về trang 1 khi filter đổi. */
+  const updateParams = (patch: Record<string, string | undefined>) => {
+    const params = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === '') params.delete(key);
+      else params.set(key, value);
+    }
+    params.delete('page');
+    setSearchParams(params, { replace: true });
+  };
+
+  const applySearch = (value: string) => {
+    updateParams({ q: value.trim() || undefined });
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setPage(1);
-    setSearch(searchInput.trim());
+    applySearch(searchInput);
   };
+
+  // Gõ tới đâu lọc tới đó sau 350ms; Enter vẫn áp dụng ngay.
+  useEffect(() => {
+    if (searchInput.trim() === search) return;
+    const timer = setTimeout(() => applySearch(searchInput), 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, search]);
+
+  // Back/forward đổi URL → đồng bộ lại ô nhập.
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
 
   /** Ghi bộ lọc hiện tại lên URL (replace để không làm rối lịch sử back). */
   const syncFilters = (nextCategoryId: string | undefined, nextSort: number) => {
@@ -132,12 +168,45 @@ export default function ProductListPage() {
     else params.delete('categoryId');
     if (nextSort) params.set('sort', String(nextSort));
     else params.delete('sort');
+    params.delete('page');
     setSearchParams(params, { replace: true });
   };
 
+  const handlePriceRange = (min?: number, max?: number) => {
+    const isSame = priceMin === min && priceMax === max;
+    updateParams({
+      minPrice: isSame || min === undefined ? undefined : String(min),
+      maxPrice: isSame || max === undefined ? undefined : String(max),
+    });
+  };
+
+  const handleToggleInStock = () => {
+    updateParams({ inStock: inStockOnly ? undefined : '1' });
+  };
+
+  const clearFilters = () => {
+    setSearchParams(new URLSearchParams(), { replace: true });
+    setSearchInput('');
+  };
+
+  const goToPage = (next: number) => {
+    const params = new URLSearchParams(searchParams);
+    if (next <= 1) params.delete('page');
+    else params.set('page', String(next));
+    setSearchParams(params, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Lọc "còn hàng" dựa trên tồn kho chi nhánh đang chọn, chỉ trong trang hiện tại
+  // (backend chưa lọc tồn kho ở tầng phân trang).
+  const displayedProducts = (products?.items ?? []).filter(
+    // Khi tồn kho còn đang tải thì chưa lọc, tránh ẩn oan cả danh sách.
+    (product) =>
+      !inStockOnly || !selectedStore || stockLoading || (stockByProductId[product.id] ?? 0) > 0
+  );
+
   const handleCategoryChange = (id: string | undefined) => {
-    syncFilters(id, sortBy);
-    setPage(1);
+    syncFilters(id, sortBy); // syncFilters tự reset page
     setShowComboView(false);
   };
 
@@ -151,15 +220,14 @@ export default function ProductListPage() {
 
   const handleSortChange = (value: number) => {
     syncFilters(categoryId, value);
-    setPage(1);
   };
+
+  const requireAuth = useAuthGate();
 
   const handleQuickAdd = async (e: React.MouseEvent, product: ProductDto) => {
     e.preventDefault(); // không navigate vào detail page
-    if (!isAuthenticated) {
-      navigate('/login');
+    if (!requireAuth({ type: 'product', productId: product.id, quantity: 1, redirectTo: '/cart' }))
       return;
-    }
     if (product.hasSizes) {
       toast(tToast('selectSizeFirst'));
       navigate(`/products/${product.slug}`);
@@ -192,7 +260,7 @@ export default function ProductListPage() {
             <form onSubmit={handleSearch} className="flex-1 relative">
               <input
                 className="w-full border border-gray-300 rounded-lg pl-4 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
-                placeholder={t('product:aiSearchPlaceholder')}
+                placeholder={t('searchPlaceholder')}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
               />
@@ -341,6 +409,43 @@ export default function ProductListPage() {
                 <option value={4}>{t('sortNameZA')}</option>
               </select>
             </div>
+
+            <div className="flex w-full flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-sm text-gray-500">{t('priceFilter')}</span>
+              {PRICE_RANGES.map((range) => {
+                const selected = priceMin === range.min && priceMax === range.max;
+                return (
+                  <button
+                    key={range.key}
+                    onClick={() => handlePriceRange(range.min, range.max)}
+                    aria-pressed={selected}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'border-rose-600 bg-rose-600 text-white'
+                        : 'border-gray-300 bg-white text-gray-600 hover:border-rose-400 hover:text-rose-600'
+                    }`}
+                  >
+                    {t(`price_${range.key}`)}
+                  </button>
+                );
+              })}
+              {selectedStore && (
+                <button
+                  onClick={handleToggleInStock}
+                  aria-pressed={inStockOnly}
+                  className={`ml-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    inStockOnly
+                      ? 'border-green-600 bg-green-600 text-white'
+                      : 'border-gray-300 bg-white text-gray-600 hover:border-green-500 hover:text-green-600'
+                  }`}
+                >
+                  {t('inStockOnly')}
+                </button>
+              )}
+              {inStockOnly && (
+                <span className="text-xs text-gray-400">{t('inStockThisPage')}</span>
+              )}
+            </div>
           </div>
 
           {/* Combo View Mode */}
@@ -412,14 +517,24 @@ export default function ProductListPage() {
               )}
 
               {loading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <SkeletonProductCard key={i} />)}
-                </div>
+                <PageLoading label={tCommon('loading')} />
               ) : (
                 <>
                   <h2 className="text-xl font-bold text-gray-900 mb-4">{t('allProducts')}</h2>
+              {products && displayedProducts.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 rounded-2xl bg-white py-14 text-gray-400 ring-1 ring-gray-100">
+                  <span className="text-4xl" aria-hidden>🔍</span>
+                  <p className="text-sm">{t('noMatchingProducts')}</p>
+                  <button
+                    onClick={clearFilters}
+                    className="rounded-full bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-600 ring-1 ring-rose-100"
+                  >
+                    {t('clearFilters')}
+                  </button>
+                </div>
+              ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                {products?.items.map((product) => {
+                {displayedProducts.map((product) => {
                   const stock = selectedStore ? stockByProductId[product.id] : null;
                   const outOfStock = stock === 0;
                   const quickAddDisabled = addingId === product.id || outOfStock || stockLoading;
@@ -432,13 +547,7 @@ export default function ProductListPage() {
                       variant="grid"
                       flashSale={flashSale}
                       outOfStock={outOfStock}
-                      onFlashSaleExpire={() =>
-                        setFlashSaleMap((prev) => {
-                          const next = { ...prev };
-                          delete next[product.id];
-                          return next;
-                        })
-                      }
+                      onFlashSaleExpire={() => expireItem(product.id)}
                       footer={
                         selectedStore ? (
                           <p
@@ -476,12 +585,13 @@ export default function ProductListPage() {
                   );
                 })}
               </div>
+              )}
 
               {/* Pagination */}
               {products && products.totalPages > 1 && (
                 <div className="mt-8 flex justify-center gap-2">
                   <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={() => goToPage(page - 1)}
                     disabled={page === 1}
                     className="px-3 py-1.5 rounded border text-sm disabled:opacity-40 hover:bg-gray-100"
                   >
@@ -490,14 +600,14 @@ export default function ProductListPage() {
                   {Array.from({ length: products.totalPages }, (_, i) => i + 1).map((p) => (
                     <button
                       key={p}
-                      onClick={() => setPage(p)}
+                      onClick={() => goToPage(p)}
                       className={`px-3 py-1.5 rounded border text-sm ${p === page ? 'bg-rose-600 text-white border-rose-600' : 'hover:bg-gray-100'}`}
                     >
                       {p}
                     </button>
                   ))}
                   <button
-                    onClick={() => setPage((p) => Math.min(products.totalPages, p + 1))}
+                    onClick={() => goToPage(page + 1)}
                     disabled={page === products.totalPages}
                     className="px-3 py-1.5 rounded border text-sm disabled:opacity-40 hover:bg-gray-100"
                   >

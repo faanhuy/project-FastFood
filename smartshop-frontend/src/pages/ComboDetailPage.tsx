@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { FiArrowLeft } from 'react-icons/fi';
@@ -11,11 +11,13 @@ import { getImageUrl } from '../utils/imageUrl';
 import { getApiError } from '../utils/errorHandler';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import { PageLoading } from '../components/ui';
 import type { ComboDto } from '../types/promotion';
 
 export default function ComboDetailPage() {
   const { t } = useTranslation(['product', 'toast', 'common']);
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const { user, refreshCartCount } = useAuthStore();
 
   const [combo, setCombo] = useState<ComboDto | null>(null);
@@ -48,7 +50,15 @@ export default function ComboDetailPage() {
     }
   };
 
-  if (!user) return <Navigate to="/login" />;
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname + location.search }}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -59,8 +69,8 @@ export default function ComboDetailPage() {
             {t('backToList')}
           </Link>
         </Navbar>
-        <div className="flex-1 max-w-4xl mx-auto px-4 py-8 flex items-center justify-center">
-          <div className="text-gray-500">{t('common:loading')}</div>
+        <div className="flex-1 max-w-4xl mx-auto px-4 py-8">
+          <PageLoading label={t('common:loading')} />
         </div>
         <Footer />
       </>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
@@ -18,11 +18,12 @@ import { orderService } from '../services/orderService';
 import { paymentService } from '../services/paymentService';
 import { cartService } from '../services/cartService';
 import type { OrderDto, PaymentStatus } from '../types/order';
-import { ORDER_STATUSES } from '../types/order';
+import { getOrderStatusInfo } from '../types/order';
 import { formatPrice, formatDate } from '../utils/formatters';
 import { getApiError } from '../utils/errorHandler';
 import { getImageUrl } from '../utils/imageUrl';
 import Pagination from '../components/common/Pagination';
+import { PageLoading } from '../components/ui';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
@@ -64,6 +65,26 @@ const canRetryPayment = (order: OrderDto) =>
   (order.paymentStatus === 'Pending' || order.paymentStatus === 'Failed') &&
   order.status !== 'Cancelled';
 
+// Tab "Đang xử lý" dùng activeOnly; các tab còn lại lọc đúng 1 trạng thái
+// (giá trị khớp enum OrderStatus của backend).
+const ORDER_TABS = [
+  { key: 'all', label: 'tabAll' },
+  { key: 'active', label: 'tabActive' },
+  { key: 'Delivered', label: 'tabDelivered' },
+  { key: 'Cancelled', label: 'tabCancelled' },
+  { key: 'Returned', label: 'tabReturned' },
+  { key: 'Refunded', label: 'tabRefunded' },
+] as const;
+
+type OrderTab = (typeof ORDER_TABS)[number]['key'];
+
+const ORDER_STATUS_BY_TAB: Partial<Record<OrderTab, number>> = {
+  Delivered: 5,
+  Cancelled: 6,
+  Refunded: 7,
+  Returned: 8,
+};
+
 export default function OrderHistoryPage() {
   const { t } = useTranslation('order');
   const { t: tCommon } = useTranslation('common');
@@ -76,9 +97,24 @@ export default function OrderHistoryPage() {
   const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Tab nằm trên URL để F5 / chia sẻ link giữ đúng bộ lọc.
+  const rawTab = searchParams.get('tab');
+  const tab: OrderTab = ORDER_TABS.some((item) => item.key === rawTab)
+    ? (rawTab as OrderTab)
+    : 'all';
+
+  const handleTabChange = (next: OrderTab) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'all') params.delete('tab');
+    else params.set('tab', next);
+    setSearchParams(params, { replace: true });
+    setPage(1);
+  };
 
   const stats = useMemo(() => {
-    const activeOrders = orders.filter((order) => !['Delivered', 'Cancelled', 'Refunded'].includes(order.status)).length;
+    const activeOrders = orders.filter((order) => !['Delivered', 'Cancelled', 'Refunded', 'Returned'].includes(order.status)).length;
     const deliveredOrders = orders.filter((order) => order.status === 'Delivered').length;
 
     return {
@@ -119,7 +155,10 @@ export default function OrderHistoryPage() {
     const load = async () => {
       setLoading(true);
       try {
-        const result = await orderService.getMyOrders(page);
+        const result = await orderService.getMyOrders(page, 10, {
+          status: ORDER_STATUS_BY_TAB[tab],
+          activeOnly: tab === 'active',
+        });
         setOrders(result.items);
         setTotalPages(result.totalPages);
       } finally {
@@ -127,7 +166,7 @@ export default function OrderHistoryPage() {
       }
     };
     load();
-  }, [page]);
+  }, [page, tab]);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -143,7 +182,7 @@ export default function OrderHistoryPage() {
                   {t('orderTrackingDesc')}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => navigate('/orders/return-requests')}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 px-4 text-sm font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
@@ -193,30 +232,33 @@ export default function OrderHistoryPage() {
           </div>
         </section>
 
+        <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+          {ORDER_TABS.map((item) => (
+            <button
+              key={item.key}
+              onClick={() => handleTabChange(item.key)}
+              aria-pressed={tab === item.key}
+              className={`min-h-9 shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${
+                tab === item.key
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {t(item.label)}
+            </button>
+          ))}
+        </div>
+
         {loading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                <div className="mb-5 flex items-center justify-between gap-4">
-                  <div className="h-5 w-36 animate-pulse rounded bg-gray-100" />
-                  <div className="h-7 w-28 animate-pulse rounded-full bg-gray-100" />
-                </div>
-                <div className="flex gap-3">
-                  <div className="h-16 w-16 animate-pulse rounded-xl bg-gray-100" />
-                  <div className="flex-1 space-y-3">
-                    <div className="h-4 w-full animate-pulse rounded bg-gray-100" />
-                    <div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <PageLoading label={tCommon('loading')} />
         ) : orders.length === 0 ? (
           <section className="rounded-2xl border border-dashed border-rose-200 bg-white px-6 py-14 text-center shadow-sm">
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
               <FiPackage size={30} />
             </div>
-            <h2 className="text-xl font-bold text-gray-900">{t('noOrders')}</h2>
+            <h2 className="text-xl font-bold text-gray-900">
+              {tab === 'all' ? t('noOrders') : t('filterEmpty')}
+            </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
               {t('orderHistoryDesc')}
             </p>
@@ -232,7 +274,7 @@ export default function OrderHistoryPage() {
           <>
             <div className="space-y-4">
               {orders.map((order) => {
-                const statusInfo = ORDER_STATUSES.find((s) => s.key === order.status);
+                const statusInfo = getOrderStatusInfo(order.status);
                 const previewItems = order.items.slice(0, 4);
                 const paymentInfo = order.paymentStatus ? paymentStatusStyles[order.paymentStatus] : null;
 

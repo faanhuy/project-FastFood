@@ -10,6 +10,9 @@ export const productService = {
     search?: string;
     sortBy?: number; // maps to ProductSortBy enum value on backend
     storeId?: string;
+    priceMin?: number;
+    priceMax?: number;
+    isActiveFilter?: boolean;
   }) => {
     const { data } = await api.get<ApiResponse<PagedResult<ProductDto>>>('/products', { params });
     return data.data;

@@ -17,6 +17,7 @@ import Pagination from '../../components/common/Pagination';
 import ProductImagesManager from '../../components/admin/ProductImagesManager';
 import { getImageUrl } from '../../utils/imageUrl';
 import { BulkActionToolbar, AdminFilterPanel, SortableColumnHeader, AdminTableCheckbox } from '../../components/admin';
+import { PageLoading } from '../../components/ui';
 
 const EMPTY_CREATE: CreateProductRequest = {
   name: '', description: '', price: 0, originalPrice: undefined,
@@ -571,11 +572,11 @@ export default function AdminProductPage() {
 
       {/* Products Table */}
       {loading ? (
-        <div className="flex items-center justify-center h-64 text-gray-400">{t('loading', { ns: 'common' })}</div>
+        <PageLoading label={t('loading', { ns: 'common' })} />
       ) : (
         <>
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-gray-50 border-b">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-gray-600 w-12">

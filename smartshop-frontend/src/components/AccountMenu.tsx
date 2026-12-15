@@ -11,6 +11,7 @@ import {
   FiCheck,
 } from 'react-icons/fi';
 import { useAuthStore } from '../store/authStore';
+import { logoutUser } from '../services/authService';
 import { useWishlistStore } from '../store/useWishlistStore';
 import { useLanguageStore } from '../store/useLanguageStore';
 import { Badge } from './ui';
@@ -22,7 +23,7 @@ const itemClass =
 export default function AccountMenu() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
   const wishlistCount = useWishlistStore((s) => s.productIds.size);
   const { language, setLanguage } = useLanguageStore();
 
@@ -55,7 +56,7 @@ export default function AccountMenu() {
 
   const handleLogout = () => {
     close();
-    logout();
+    logoutUser();
     navigate('/login');
   };
 

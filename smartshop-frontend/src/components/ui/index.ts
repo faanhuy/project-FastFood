@@ -38,5 +38,8 @@ export { Badge } from './Badge';
 export { badgeClasses } from './badgeStyles';
 export type { BadgeProps, BadgeVariant, BadgeSize } from './badgeStyles';
 
+export { LoadingDots } from './LoadingDots';
+export { PageLoading } from './PageLoading';
+
 export { PriceTag } from './PriceTag';
 export type { PriceTagProps, PriceTagSize } from './PriceTag';

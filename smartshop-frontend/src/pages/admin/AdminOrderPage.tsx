@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FiChevronDown, FiChevronRight } from 'react-icons/fi';
 import AdminLayout from '../../components/AdminLayout';
 import { AdminRefundModal } from '../../components/admin/AdminRefundModal';
+import { useConfirm } from '../../hooks/useConfirm';
 import { OrderTimeline } from '../../components/OrderTimeline';
 import { orderService } from '../../services/orderService';
 import type { OrderDto, OrderStatusValue, PaymentMethod, PaymentStatus } from '../../types/order';
@@ -13,6 +14,7 @@ import { getImageUrl } from '../../utils/imageUrl';
 import { getApiError } from '../../utils/errorHandler';
 import Pagination from '../../components/common/Pagination';
 import { BulkActionToolbar, AdminFilterPanel, AdminTableCheckbox } from '../../components/admin';
+import { PageLoading } from '../../components/ui';
 
 const PAGE_SIZE = 20;
 
@@ -90,6 +92,7 @@ function PaymentDetail({
 
 export default function AdminOrderPage() {
   const { t } = useTranslation('admin');
+  const { confirm, ConfirmDialog } = useConfirm();
   const [allOrders,    setAllOrders]    = useState<OrderDto[]>([]);
   const [totalCount,   setTotalCount]   = useState(0);
   const [loading,      setLoading]      = useState(true);
@@ -113,6 +116,25 @@ export default function AdminOrderPage() {
   const [selectedOrderForTimeline, setSelectedOrderForTimeline] = useState<OrderDto | null>(null);
 
   const isBusy = updatingIds.size > 0;
+
+  const handleConfirmBankTransfer = async (orderId: string) => {
+    const ok = await confirm({
+      title: t('confirmBankTransferTitle'),
+      message: t('confirmBankTransferMessage', { code: orderId.slice(0, 8).toUpperCase() }),
+      variant: 'warning',
+      confirmLabel: t('confirmBankTransfer'),
+      cancelLabel: t('cancel', { ns: 'common' }),
+    });
+    if (!ok) return;
+
+    try {
+      await orderService.confirmBankTransfer(orderId);
+      toast.success(t('confirmBankTransferSuccess'));
+      await loadOrders(page, statusFilter, false);
+    } catch (err) {
+      toast.error(getApiError(err, t('confirmBankTransferFailed')));
+    }
+  };
 
   const loadOrders = async (p: number, sf: number, showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -163,7 +185,14 @@ export default function AdminOrderPage() {
 
   const handleBulkAction = async (actionId: string) => {
     const ids = Array.from(selectedIds);
-    if (!confirm(t('bulkConfirmMessage', { count: ids.length }))) return;
+    const ok = await confirm({
+      title: t('confirm', { ns: 'common' }),
+      message: t('bulkConfirmMessage', { count: ids.length }),
+      variant: 'warning',
+      confirmLabel: t('confirm', { ns: 'common' }),
+      cancelLabel: t('cancel', { ns: 'common' }),
+    });
+    if (!ok) return;
 
     setBulkLoading(true);
     try {
@@ -295,7 +324,7 @@ export default function AdminOrderPage() {
 
       {/* Orders table */}
       {loading ? (
-        <div className="flex items-center justify-center h-64 text-gray-400">{t('loading', { ns: 'common' })}</div>
+        <PageLoading label={t('loading', { ns: 'common' })} />
       ) : (
         <>
           <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
@@ -324,7 +353,7 @@ export default function AdminOrderPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {allOrders.map((order) => {
-                    const statusVal  = resolveOrderStatus(order.status);
+                    const statusVal  = resolveOrderStatus(order.status) ?? 0;
                     const statusInfo = ORDER_STATUSES.find((s) => s.value === statusVal);
                     const isExpanded = expandedId === order.id;
 
@@ -375,6 +404,9 @@ export default function AdminOrderPage() {
                                   disabled={isBusy}
                                   className="text-xs border border-gray-200 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-50 disabled:cursor-not-allowed bg-white text-gray-600 cursor-pointer w-full"
                                 >
+                                  {statusVal === 0 && (
+                                    <option value={0}>{order.status}</option>
+                                  )}
                                   {ORDER_STATUSES.filter((s) =>
                                     // Mirror of backend transitions: active orders go forward or cancel; final states are locked
                                     s.value === statusVal ||
@@ -406,7 +438,17 @@ export default function AdminOrderPage() {
                               {order.notes && (
                                 <p className="text-xs text-gray-500 mb-2 italic">{t('adminOrderNotes')} {order.notes}</p>
                               )}
-                              <div className="mb-4 flex gap-2">
+                              <div className="mb-4 flex flex-wrap gap-2">
+                                {order.paymentMethod === 'BankTransfer' &&
+                                  order.paymentStatus === 'Pending' &&
+                                  order.status !== 'Cancelled' && (
+                                    <button
+                                      onClick={() => handleConfirmBankTransfer(order.id)}
+                                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
+                                    >
+                                      {t('confirmBankTransfer')}
+                                    </button>
+                                  )}
                                 <button
                                   onClick={() => {
                                     setSelectedOrderForRefund(order);
@@ -529,6 +571,8 @@ export default function AdminOrderPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog />
     </AdminLayout>
   );
 }

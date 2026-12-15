@@ -6,7 +6,7 @@ export interface UserDto {
   email: string;
   firstName: string;
   lastName: string;
-  role: 'Customer' | 'Admin';
+  role: 'Customer' | 'Admin' | 'Courier';
   isBanned: boolean;
   bannedAt?: string;
   createdAt: string;

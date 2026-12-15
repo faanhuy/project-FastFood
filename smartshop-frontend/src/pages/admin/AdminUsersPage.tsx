@@ -7,6 +7,7 @@ import AdminLayout from '../../components/AdminLayout';
 import AdminUserDetailModal from '../../components/admin/AdminUserDetailModal';
 import Pagination from '../../components/common/Pagination';
 import { getApiError } from '../../utils/errorHandler';
+import { ADMIN_ROLE_LABEL_KEYS } from '../../utils/userRole';
 import { BulkActionToolbar, SortableColumnHeader, AdminTableCheckbox } from '../../components/admin';
 
 const PAGE_SIZE = 20;
@@ -95,10 +96,13 @@ export default function AdminUsersPage() {
 
   const handleRoleChange = async (user: UserDto, newRole: string) => {
     if (newRole === user.role) return;
-    if (!window.confirm(`${t('confirmRoleChange')} ${newRole}?`)) return;
+    // Hiển thị nhãn đã dịch thay vì mã role thô ("Courier") trong hộp thoại xác nhận.
+    if (!window.confirm(`${t('confirmRoleChange')} ${t(ADMIN_ROLE_LABEL_KEYS[newRole] ?? 'customerRole')}?`)) return;
     try {
       await adminUserService.updateUserRole(user.id, newRole);
       toast.success(tToast('userRoleUpdateSuccess'));
+      // Role Courier chỉ cấp JWT; hồ sơ tài xế (để gắn chi nhánh) tạo ở trang Giao hàng.
+      if (newRole === 'Courier') toast(t('courierRoleHint'), { icon: 'ℹ️' });
       await loadUsers(page);
     } catch (error: any) {
       toast.error(getApiError(error, tToast('userRoleUpdateFailed')));
@@ -218,6 +222,7 @@ export default function AdminUsersPage() {
             <option value="">{t('allRoles')}</option>
             <option value="Customer">{t('customerRole')}</option>
             <option value="Admin">{t('adminRole')}</option>
+            <option value="Courier">{t('courierRole')}</option>
           </select>
           <select
             value={bannedFilter}
@@ -238,7 +243,7 @@ export default function AdminUsersPage() {
         ) : (
           <>
             <div className="overflow-x-auto rounded-xl border border-gray-200">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[900px] text-sm">
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-4 py-3 text-left font-semibold text-gray-700 w-12">
@@ -299,6 +304,7 @@ export default function AdminUsersPage() {
                           >
                             <option value="Customer">{t('customerRole')}</option>
                             <option value="Admin">{t('adminRole')}</option>
+                            <option value="Courier">{t('courierRole')}</option>
                           </select>
                         </td>
                         <td className="px-4 py-3">
@@ -321,45 +327,50 @@ export default function AdminUsersPage() {
                             <button
                               onClick={() => handleViewDetail(user)}
                               title={t('userDetailTitle')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors"
+                              aria-label={t('userDetailTitle')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 sm:px-2.5"
                             >
                               <FiEye size={14} />
-                              {t('userDetailTitle')}
+                              <span className="hidden sm:inline">{t('userDetailTitle')}</span>
                             </button>
                             {user.isBanned ? (
                               <button
                                 onClick={() => handleUnban(user)}
                                 title={t('unbanUser')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-green-700 bg-green-50 hover:bg-green-100 transition-colors"
+                                aria-label={t('unbanUser')}
+                                className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-2 py-1.5 text-xs font-medium text-green-700 transition-colors hover:bg-green-100 sm:px-2.5"
                               >
                                 <FiUnlock size={14} />
-                                {t('unbanUser')}
+                                <span className="hidden sm:inline">{t('unbanUser')}</span>
                               </button>
                             ) : (
                               <button
                                 onClick={() => handleBan(user)}
                                 title={t('banUser')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors"
+                                aria-label={t('banUser')}
+                                className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 sm:px-2.5"
                               >
                                 <FiLock size={14} />
-                                {t('banUser')}
+                                <span className="hidden sm:inline">{t('banUser')}</span>
                               </button>
                             )}
                             <button
                               onClick={() => handleForceLogout(user)}
                               title={t('forceLogout')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 transition-colors"
+                              aria-label={t('forceLogout')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2 py-1.5 text-xs font-medium text-orange-700 transition-colors hover:bg-orange-100 sm:px-2.5"
                             >
                               <FiLogOut size={14} />
-                              {t('forceLogout')}
+                              <span className="hidden sm:inline">{t('forceLogout')}</span>
                             </button>
                             <button
                               onClick={() => handleResetPassword(user)}
                               title={t('resetPassword')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 transition-colors"
+                              aria-label={t('resetPassword')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-2 py-1.5 text-xs font-medium text-purple-700 transition-colors hover:bg-purple-100 sm:px-2.5"
                             >
                               <FiKey size={14} />
-                              {t('resetPassword')}
+                              <span className="hidden sm:inline">{t('resetPassword')}</span>
                             </button>
                           </div>
                         </td>

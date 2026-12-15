@@ -276,7 +276,7 @@ export default function InventoryManagementPage() {
       </div>
 
       {/* Inventory table — read-only, shown for all/lowStock tabs */}
-      {(tab === 'all' || tab === 'lowStock') && <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+      {(tab === 'all' || tab === 'lowStock') && <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
         {inventoryLoading ? (
           <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
         ) : displayedItems.length === 0 ? (
@@ -284,7 +284,7 @@ export default function InventoryManagementPage() {
             {tab === 'lowStock' ? t('noLowStockItems') : t('noInventoryData')}
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
                 <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('product', { ns: 'common' })}</th>
@@ -352,13 +352,13 @@ export default function InventoryManagementPage() {
           </div>
 
           {/* Receipts table */}
-          <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
             {receiptsLoading ? (
               <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
             ) : receipts.length === 0 ? (
               <div className="p-8 text-center text-gray-400 text-sm">{t('noReceipts')}</div>
             ) : (
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b bg-gray-50">
                     <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('receiptNumber')}</th>
@@ -572,13 +572,13 @@ export default function InventoryManagementPage() {
             )}
           </div>
 
-          <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
             {sizeInventoryLoading ? (
               <div className="p-8 text-center text-gray-400 text-sm">{t('inventoryLoadingSizes')}</div>
             ) : productSizes.length === 0 ? (
               <div className="p-8 text-center text-gray-400 text-sm">{t('inventorySelectProductMsg')}</div>
             ) : (
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b bg-gray-50">
                     <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('inventorySizeCol')}</th>

@@ -10,6 +10,7 @@ import Footer from '../components/Footer';
 import { Button, SkeletonProductCard } from '../components/ui';
 import ProductCard from '../components/ProductCard';
 import { useFlashSaleStore } from '../store/useFlashSaleStore';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const CATEGORY_PALETTES = [
   { bg: '#fff1f2', icon: '#ffe4e6', text: '#be123c' },
@@ -51,7 +52,8 @@ function getCategoryEmoji(name: string): string {
 export default function HomePage() {
   const { t } = useTranslation('common');
   const navigate = useNavigate();
-  const { flashSaleMap } = useFlashSaleStore();
+  const { flashSaleMap, fetchIfStale } = useFlashSaleStore();
+  usePageMeta({ title: t('heroTitle'), description: t('heroSubtitle') });
 
   const [categories, setCategories] = useState<CategoryDto[]>([]);
   const [featuredProducts, setFeaturedProducts] = useState<PagedResult<ProductDto> | null>(null);
@@ -75,6 +77,10 @@ export default function HomePage() {
       .catch(() => setFeaturedProducts(null))
       .finally(() => setProductsLoading(false));
   }, []);
+
+  useEffect(() => {
+    fetchIfStale();
+  }, [fetchIfStale]);
 
   useEffect(() => {
     flashSaleService
@@ -213,13 +219,13 @@ export default function HomePage() {
             </div>
 
             {productsLoading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {[...Array(8)].map((_, i) => (
                   <SkeletonProductCard key={i} />
                 ))}
               </div>
             ) : featuredProducts && featuredProducts.items.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {featuredProducts.items.map((product) => {
                   const isInFlashSale = flashSaleMap[product.id];
                   return (
@@ -265,7 +271,7 @@ export default function HomePage() {
               </div>
 
               {flashSalesLoading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                   {[...Array(4)].map((_, i) => (
                     <div
                       key={i}
@@ -274,7 +280,7 @@ export default function HomePage() {
                   ))}
                 </div>
               ) : flashSales.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                   {flashSales.map((flashSale) => (
                     <div
                       key={flashSale.id}

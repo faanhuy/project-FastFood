@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useWishlistStore } from '@/store/useWishlistStore';
+import { useAuthGate } from '@/hooks/useAuthGate';
 
 interface WishlistButtonProps {
   productId: string;
@@ -13,7 +13,7 @@ interface WishlistButtonProps {
 export default function WishlistButton({ productId, className = '' }: WishlistButtonProps) {
   const { t: tToast } = useTranslation('toast');
   const { isAuthenticated } = useAuthStore();
-  const navigate = useNavigate();
+  const requireAuth = useAuthGate();
   const { fetch, add, remove, reset, productIds, loading } = useWishlistStore();
 
   useEffect(() => {
@@ -30,9 +30,8 @@ export default function WishlistButton({ productId, className = '' }: WishlistBu
     e.preventDefault();
     e.stopPropagation();
 
-    if (!isAuthenticated) {
+    if (!requireAuth()) {
       toast.error(tToast('loginRequired'));
-      navigate('/login');
       return;
     }
 

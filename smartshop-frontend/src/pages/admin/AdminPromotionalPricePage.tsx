@@ -352,13 +352,13 @@ export default function AdminPromotionalPricePage() {
       </div>
 
       {/* Campaign list */}
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
         {loading ? (
           <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
         ) : campaigns.length === 0 ? (
           <div className="p-8 text-center text-gray-400 text-sm">{t('noCampaigns')}</div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
                 <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('campaignName')}</th>

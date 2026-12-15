@@ -5,8 +5,15 @@ import type { GenerateDescriptionRequest, SemanticSearchRequest, SemanticSearchR
 import { getApiError } from '../utils/errorHandler';
 
 export const aiService = {
-  semanticSearch: async (request: SemanticSearchRequest): Promise<SemanticSearchResultDto[]> => {
-    const { data } = await api.post<ApiResponse<SemanticSearchResultDto[]>>('/ai/search', request);
+  semanticSearch: async (
+    request: SemanticSearchRequest,
+    signal?: AbortSignal
+  ): Promise<SemanticSearchResultDto[]> => {
+    const { data } = await api.post<ApiResponse<SemanticSearchResultDto[]>>(
+      '/ai/search',
+      request,
+      { signal }
+    );
     return data.data ?? [];
   },
 

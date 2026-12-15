@@ -16,7 +16,7 @@ import type { EffectivePriceItem } from '../types/size';
 import { FiMinus, FiPlus, FiShoppingCart } from 'react-icons/fi';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { SkeletonProductCard } from '../components/ui';
+import { PageLoading } from '../components/ui';
 import CouponInput from '../components/CouponInput';
 import type { ValidateCouponResult } from '../services/couponService';
 import { couponSession } from '../utils/couponSession';
@@ -254,12 +254,8 @@ export default function CartPage() {
     return (
       <div className="min-h-screen bg-gray-50">
         <Navbar />
-        <div className="max-w-7xl mx-auto p-6 flex flex-col md:flex-row gap-8 justify-center items-start">
-          <div className="flex-1 min-w-[350px] max-w-xl">
-            <div className="grid grid-cols-2 gap-4">
-              {[1, 2, 3, 4].map((i) => <SkeletonProductCard key={i} />)}
-            </div>
-          </div>
+        <div className="mx-auto max-w-7xl p-6">
+          <PageLoading variant="card" label={tCommon('loading')} />
         </div>
       </div>
     );
@@ -272,7 +268,7 @@ export default function CartPage() {
         className="max-w-7xl mx-auto p-6 flex flex-col md:flex-row gap-8 justify-center items-start"
       >
         {/* Cột trái: Giỏ hàng */}
-        <div id="cart-main" className="flex-1 min-w-[350px] max-w-xl flex flex-col items-center">
+        <div id="cart-main" className="flex w-full min-w-0 max-w-xl flex-1 flex-col items-center md:min-w-[350px]">
           <div className="flex items-center justify-between gap-4 mb-6 w-full">
             <h1 id="cart-title" className="text-xl font-bold ml-8">
               {t('yourCart')}

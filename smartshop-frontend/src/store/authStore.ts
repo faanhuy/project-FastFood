@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { AuthResponse } from '../types/auth';
 
 interface AuthUser {
@@ -9,76 +8,78 @@ interface AuthUser {
   role: string;
 }
 
+export type AuthStatus = 'loading' | 'authenticated' | 'guest';
+
 interface AuthState {
   accessToken: string | null;
-  refreshToken: string | null;
   user: AuthUser | null;
+  status: AuthStatus;
+  /** Giữ lại cho các component cũ; luôn đồng bộ với status === 'authenticated'. */
   isAuthenticated: boolean;
   cartVersion: number;
   wishlistVersion: number;
   setAuth: (data: AuthResponse) => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  setAccessToken: (accessToken: string | null) => void;
   updateUser: (patch: Partial<AuthUser>) => void;
   logout: () => void;
   refreshCartCount: () => void;
   refreshWishlistCount: () => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
+// Bản cũ lưu token/user trong localStorage. Xoá ngay khi module khởi tạo để không
+// còn phiên "đăng nhập giả" sau khi chuyển sang refresh token HttpOnly cookie.
+const LEGACY_AUTH_STORAGE_KEY = 'smartshop-auth';
+try {
+  localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+} catch {
+  // localStorage có thể bị chặn (chế độ riêng tư) — bỏ qua.
+}
+
+export const useAuthStore = create<AuthState>()((set) => ({
+  accessToken: null,
+  user: null,
+  status: 'loading',
+  isAuthenticated: false,
+  cartVersion: 0,
+  wishlistVersion: 0,
+
+  setAuth: (data: AuthResponse) => {
+    set({
+      accessToken: data.token,
+      user: {
+        email: data.email,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        role: data.role,
+      },
+      status: 'authenticated',
+      isAuthenticated: true,
+    });
+  },
+
+  setAccessToken: (accessToken: string | null) =>
+    set(
+      accessToken
+        ? { accessToken, status: 'authenticated', isAuthenticated: true }
+        : { accessToken: null, status: 'guest', isAuthenticated: false }
+    ),
+
+  updateUser: (patch: Partial<AuthUser>) =>
+    set((s) => ({ user: s.user ? { ...s.user, ...patch } : s.user })),
+
+  logout: () =>
+    set({
       accessToken: null,
-      refreshToken: null,
       user: null,
+      status: 'guest',
       isAuthenticated: false,
       cartVersion: 0,
       wishlistVersion: 0,
-
-      setAuth: (data: AuthResponse) => {
-        set({
-          accessToken: data.token,
-          refreshToken: data.refreshToken,
-          user: {
-            email: data.email,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            role: data.role,
-          },
-          isAuthenticated: true,
-        });
-      },
-
-      setTokens: (accessToken: string, refreshToken: string) =>
-        set({ accessToken, refreshToken }),
-
-      updateUser: (patch: Partial<AuthUser>) =>
-        set((s) => ({ user: s.user ? { ...s.user, ...patch } : s.user })),
-
-      logout: () =>
-        set({
-          accessToken: null,
-          refreshToken: null,
-          user: null,
-          isAuthenticated: false,
-          cartVersion: 0,
-          wishlistVersion: 0,
-        }),
-
-      refreshCartCount: () =>
-        set((s) => ({ cartVersion: s.cartVersion + 1 })),
-
-      refreshWishlistCount: () =>
-        set((s) => ({ wishlistVersion: s.wishlistVersion + 1 })),
     }),
-    {
-      name: 'smartshop-auth',
-      partialize: (state) => ({
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
-        user: state.user,
-        isAuthenticated: state.isAuthenticated,
-        // cartVersion không persist — luôn bắt đầu từ 0
-      }),
-    }
-  )
-);
+
+  refreshCartCount: () =>
+    set((s) => ({ cartVersion: s.cartVersion + 1 })),
+
+  refreshWishlistCount: () =>
+    set((s) => ({ wishlistVersion: s.wishlistVersion + 1 })),
+}));

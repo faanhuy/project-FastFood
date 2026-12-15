@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiSearch, FiX, FiCpu } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
@@ -11,6 +11,16 @@ interface AISearchBarProps {
   onClose?: () => void;
 }
 
+const CLIENT_CACHE_LIMIT = 20;
+const DEBOUNCE_MS = 600;
+const AUTO_SEARCH_MIN_CHARS = 3;
+
+const isCanceledError = (err: unknown) => {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: string; name?: string };
+  return e.code === 'ERR_CANCELED' || e.name === 'CanceledError' || e.name === 'AbortError';
+};
+
 export default function AISearchBar({ onClose }: AISearchBarProps) {
   const { t } = useTranslation('product');
   const { selectedStore } = useStoreSelectionStore();
@@ -19,42 +29,126 @@ export default function AISearchBar({ onClose }: AISearchBarProps) {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+  const cacheRef = useRef<Map<string, SemanticSearchResultDto[]>>(new Map());
+
+  const cancelPending = () => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestSeqRef.current += 1;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const runSearch = async (value: string) => {
+    const trimmed = value.trim();
+    if (trimmed.length < 2) return;
+
+    const cacheKey = `${selectedStore?.id ?? 'all'}|${trimmed.toLowerCase()}`;
+    const cached = cacheRef.current.get(cacheKey);
+    if (cached) {
+      cancelPending();
+      setResults(cached);
+      setSearched(true);
+      setErrorMsg(null);
+      setLoading(false);
+      return;
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++requestSeqRef.current;
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await aiService.semanticSearch(
+        { query: trimmed, topN: 8, storeId: selectedStore?.id },
+        controller.signal
+      );
+      if (seq !== requestSeqRef.current || controller.signal.aborted) return;
+
+      cacheRef.current.set(cacheKey, res);
+      if (cacheRef.current.size > CLIENT_CACHE_LIMIT) {
+        const oldestKey = cacheRef.current.keys().next().value;
+        if (oldestKey) cacheRef.current.delete(oldestKey);
+      }
+
+      setResults(res);
+      setSearched(true);
+    } catch (err) {
+      if (controller.signal.aborted || seq !== requestSeqRef.current || isCanceledError(err)) return;
+      setResults([]);
+      setSearched(true);
+      setErrorMsg(aiService.extractErrorMessage(err, t('aiSearchFailed')));
+    } finally {
+      if (seq === requestSeqRef.current) setLoading(false);
+    }
+  };
 
   const handleInput = (value: string) => {
     setQuery(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!value.trim() || value.trim().length < 2) {
+
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+
+    const trimmed = value.trim();
+    if (trimmed.length < 2) {
+      cancelPending();
       setResults([]);
       setSearched(false);
+      setLoading(false);
       setErrorMsg(null);
       return;
     }
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      setErrorMsg(null);
-      try {
-        const res = await aiService.semanticSearch({
-          query: value.trim(),
-          topN: 8,
-          storeId: selectedStore?.id,
-        });
-        setResults(res);
-        setSearched(true);
-      } catch (err) {
-        setResults([]);
-        setSearched(true);
-        setErrorMsg(aiService.extractErrorMessage(err, t('aiSearchFailed')));
-      } finally {
-        setLoading(false);
-      }
-    }, 600);
+
+    // Gõ tiếp khi request cũ đang chạy → hủy để tránh kết quả cũ đè kết quả mới.
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestSeqRef.current += 1;
+    setLoading(false);
+
+    if (trimmed.length >= AUTO_SEARCH_MIN_CHARS) {
+      debounceRef.current = setTimeout(() => {
+        void runSearch(value);
+      }, DEBOUNCE_MS);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    if (query.trim().length >= 2) {
+      void runSearch(query);
+    }
   };
 
   const handleClear = () => {
+    cancelPending();
     setQuery('');
     setResults([]);
     setSearched(false);
+    setLoading(false);
     setErrorMsg(null);
   };
 
@@ -67,6 +161,7 @@ export default function AISearchBar({ onClose }: AISearchBarProps) {
           placeholder={t('aiSearchPlaceholder')}
           value={query}
           onChange={(e) => handleInput(e.target.value)}
+          onKeyDown={handleKeyDown}
         />
         {loading && (
           <span className="text-xs text-rose-400 animate-pulse">{t('aiSearching')}</span>

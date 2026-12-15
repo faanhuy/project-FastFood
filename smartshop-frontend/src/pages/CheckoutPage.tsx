@@ -20,6 +20,7 @@ import Footer from '../components/Footer';
 import { couponSession } from '../utils/couponSession';
 import { getImageUrl } from '../utils/imageUrl';
 import StoreSelectorModal from '../components/StoreSelectorModal';
+import { AddressSelector } from '../components/AddressSelector';
 import { useStoreSelectionStore } from '../store/useStoreSelectionStore';
 import { useFlashSaleMap } from '../hooks/useFlashSaleMap';
 import { formatPrice } from '../utils/formatters';
@@ -40,7 +41,16 @@ export default function CheckoutPage() {
   const [addrLoading, setAddrLoading] = useState(true);
 
   // Inline add-address form
-  const [newAddrForm, setNewAddrForm] = useState({ recipientName: '', phone: '', street: '', label: '' });
+  const [newAddrForm, setNewAddrForm] = useState({
+    recipientName: '',
+    phone: '',
+    street: '',
+    label: '',
+    provinceId: 0,
+    provinceName: '',
+    wardId: 0,
+    wardName: '',
+  });
   const [savingAddr, setSavingAddr] = useState(false);
 
   // Payment method
@@ -79,7 +89,14 @@ export default function CheckoutPage() {
   };
 
   const handleSaveAddress = async () => {
-    if (!newAddrForm.recipientName.trim() || !newAddrForm.phone.trim() || !newAddrForm.street.trim()) return;
+    if (!newAddrForm.recipientName.trim() || !newAddrForm.phone.trim()) {
+      toast.error(t('validation:recipientRequired'));
+      return;
+    }
+    if (!newAddrForm.provinceId || !newAddrForm.wardId || !newAddrForm.street.trim()) {
+      toast.error(t('validation:addressFieldsRequired'));
+      return;
+    }
     setSavingAddr(true);
     try {
       const saved = await addressService.add({
@@ -87,11 +104,24 @@ export default function CheckoutPage() {
         phone: newAddrForm.phone.trim(),
         street: newAddrForm.street.trim(),
         label: newAddrForm.label.trim(),
+        provinceId: newAddrForm.provinceId,
+        wardId: newAddrForm.wardId,
+        provinceName: newAddrForm.provinceName,
+        wardName: newAddrForm.wardName,
       });
       const updated = [...addresses, saved];
       setAddresses(updated);
       setSelectedAddressId(saved.id);
-      setNewAddrForm({ recipientName: '', phone: '', street: '', label: '' });
+      setNewAddrForm({
+        recipientName: '',
+        phone: '',
+        street: '',
+        label: '',
+        provinceId: 0,
+        provinceName: '',
+        wardId: 0,
+        wardName: '',
+      });
       toast.success(t('addressSaved'));
     } catch {
       toast.error(tToast('loadFailed'));
@@ -194,6 +224,17 @@ export default function CheckoutPage() {
   const effectiveTotal = cart
     ? cart.items.reduce((sum, i) => sum + getEffectiveUnitPrice(i) * i.quantity, 0)
     : 0;
+
+  // Backend chỉ cho đổi tối đa 30% giá trị đơn (PlaceOrderCommandHandler) và
+  // 1 điểm = 10đ. Clamp ở client để khách không nhập quá rồi bị 409 ở bước cuối.
+  const pointsBase = Math.max(0, effectiveTotal - discountAmount);
+  const maxRedeemablePoints = loyaltyAccount
+    ? Math.min(loyaltyAccount.totalPoints, Math.floor((pointsBase * 0.3) / 10))
+    : 0;
+
+  useEffect(() => {
+    setUsePoints((current) => Math.min(current, maxRedeemablePoints));
+  }, [maxRedeemablePoints]);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -336,16 +377,23 @@ export default function CheckoutPage() {
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">{t('addressStreet')} *</label>
-                    <input
-                      type="text"
-                      value={newAddrForm.street}
-                      onChange={(e) => setNewAddrForm((f) => ({ ...f, street: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
-                      placeholder={t('streetPlaceholder')}
-                    />
-                  </div>
+                  <AddressSelector
+                    value={{
+                      provinceId: newAddrForm.provinceId || undefined,
+                      wardId: newAddrForm.wardId || undefined,
+                      street: newAddrForm.street,
+                    }}
+                    onChange={(selection) =>
+                      setNewAddrForm((f) => ({
+                        ...f,
+                        provinceId: selection.provinceId,
+                        provinceName: selection.provinceName,
+                        wardId: selection.wardId,
+                        wardName: selection.wardName,
+                        street: selection.street,
+                      }))
+                    }
+                  />
                   <div>
                     <label className="block text-xs font-medium text-gray-600 mb-1">{tCommon('labelOptional')}</label>
                     <input
@@ -571,18 +619,25 @@ export default function CheckoutPage() {
                       <div className="border-t pt-2 mt-2">
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-sm font-medium text-gray-700">{tCommon('usePoints')}</span>
-                          <span className="text-xs text-gray-500">{t('availablePoints', { count: loyaltyAccount.totalPoints, defaultValue: `${loyaltyAccount.totalPoints} pts available` })}</span>
+                          <span className="text-xs text-gray-500">{t('availablePoints', { count: loyaltyAccount.totalPoints })}</span>
                         </div>
                         <input
                           type="number"
                           min={0}
-                          max={loyaltyAccount.totalPoints}
+                          max={maxRedeemablePoints}
                           step={10}
                           value={usePoints}
-                          onChange={(e) => setUsePoints(Math.min(Number(e.target.value), loyaltyAccount.totalPoints))}
+                          onChange={(e) =>
+                            setUsePoints(
+                              Math.max(0, Math.min(Number(e.target.value) || 0, maxRedeemablePoints))
+                            )
+                          }
                           className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
                           placeholder="0"
                         />
+                        <p className="mt-1 text-xs text-gray-400">
+                          {t('maxRedeemHint', { max: maxRedeemablePoints })}
+                        </p>
                         {usePoints > 0 && (
                           <p className="text-xs text-green-600 mt-1">
                             -{formatPrice(usePoints * 10)}

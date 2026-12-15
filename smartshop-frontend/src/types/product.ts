@@ -21,6 +21,8 @@ export interface ProductDto {
   effectivePrice: number | null;
   promotionCoefficient: number | null;
   promotionEndsAt: string | null;
+  /** Giá theo từng size (chỉ có ở các trang danh sách khi sản phẩm có size). */
+  sizes?: SizeWithPrice[] | null;
 }
 
 export interface SizeWithPrice {

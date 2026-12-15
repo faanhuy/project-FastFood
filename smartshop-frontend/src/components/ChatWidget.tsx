@@ -40,7 +40,7 @@ export default function ChatWidget() {
     <>
       {/* Chat panel */}
       {isOpen && (
-        <div className="fixed bottom-20 right-6 z-50 w-80 h-[460px] bg-white rounded-2xl shadow-xl flex flex-col overflow-hidden border border-gray-100">
+        <div className="fixed bottom-20 right-4 left-4 z-50 mx-auto h-[min(460px,calc(100dvh-9rem))] max-w-80 bg-white rounded-2xl shadow-xl flex flex-col overflow-hidden border border-gray-100 sm:right-6 sm:left-auto sm:mx-0 sm:h-[460px]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-rose-500 text-white shrink-0">
             <div className="flex items-center gap-2">

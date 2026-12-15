@@ -9,9 +9,18 @@ export const orderService = {
     return data.data;
   },
 
-  getMyOrders: async (page = 1, pageSize = 10): Promise<PagedResult<OrderDto>> => {
+  getMyOrders: async (
+    page = 1,
+    pageSize = 10,
+    params?: { status?: number; activeOnly?: boolean },
+  ): Promise<PagedResult<OrderDto>> => {
     const { data } = await api.get<ApiResponse<PagedResult<OrderDto>>>('/orders', {
-      params: { page, pageSize },
+      params: {
+        page,
+        pageSize,
+        status: params?.status,
+        activeOnly: params?.activeOnly || undefined,
+      },
     });
     return data.data;
   },
@@ -46,6 +55,11 @@ export const orderService = {
 
   cancelOrder: async (id: string): Promise<void> => {
     await api.post(`/orders/${id}/cancel`);
+  },
+
+  // Admin xác nhận đã nhận tiền chuyển khoản → Paid + tạo vận đơn.
+  confirmBankTransfer: async (id: string): Promise<void> => {
+    await api.post(`/orders/admin/${id}/confirm-bank-transfer`);
   },
 
   bulkUpdateOrders: async (orderIds: string[], action: 'confirm' | 'ship' | 'deliver' | 'cancel'): Promise<BulkActionResult> => {

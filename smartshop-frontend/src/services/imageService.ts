@@ -51,4 +51,15 @@ export const imageService = {
     );
     return data.data.url;
   },
+
+  uploadPopupImage: async (file: File): Promise<string> => {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await api.post<ApiResponse<UploadImageResponse>>(
+      '/files/upload/popup-image',
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return data.data.url;
+  },
 };

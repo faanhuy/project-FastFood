@@ -1,5 +1,6 @@
 import { useState, useCallback, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
@@ -142,6 +143,10 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Quay lại đúng trang đã chặn (deep link, nút thêm giỏ...) thay vì luôn về '/'.
+  const from = (location.state as { from?: string } | null)?.from;
+  const redirectTo = from && from !== '/login' && from !== '/register' ? from : '/';
   const { t } = useTranslation(['auth', 'toast']);
   const setAuth = useAuthStore((s) => s.setAuth);
 
@@ -163,12 +168,26 @@ export default function LoginPage() {
       const auth = await authService.login({ email, password });
       setAuth(auth);
       setStatus('success');
-      setTimeout(() => navigate('/'), 600);
+      setTimeout(() => navigate(redirectTo), 600);
     } catch (err) {
+      // Email chưa xác minh: đưa thẳng sang trang OTP với email đã điền sẵn.
+      if (
+        axios.isAxiosError(err) &&
+        err.response?.status === 409 &&
+        (err.response.data as { messageKey?: string } | undefined)?.messageKey ===
+          'error.auth_email_not_verified'
+      ) {
+        setStatus('idle');
+        navigate(
+          `/verify-email?email=${encodeURIComponent(email.trim())}`,
+          { state: { from: redirectTo } }
+        );
+        return;
+      }
       setErrors(getApiErrors(err, t('loginFailedDefault')));
       setStatus('idle');
     }
-  }, [email, password, status, setAuth, navigate, t]);
+  }, [email, password, status, setAuth, navigate, t, redirectTo]);
 
   const handleGoogleSuccess = useCallback(async (idToken: string) => {
     setGoogleLoading(true);
@@ -176,13 +195,13 @@ export default function LoginPage() {
       const auth = await authService.googleLogin(idToken);
       setAuth(auth);
       toast.success(t('toast:googleLoginSuccess'));
-      setTimeout(() => navigate('/'), 600);
+      setTimeout(() => navigate(redirectTo), 600);
     } catch (err) {
       toast.error(getApiError(err, t('toast:googleLoginFailed')));
     } finally {
       setGoogleLoading(false);
     }
-  }, [setAuth, navigate, t]);
+  }, [setAuth, navigate, t, redirectTo]);
 
   const btnLabel =
     status === 'loading' ? t('loggingIn') :

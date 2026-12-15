@@ -6,23 +6,10 @@ const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'https://localhost:7046/api
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  // Refresh token nằm trong HttpOnly cookie (Path=/api/auth) nên mọi call auth
+  // phải gửi kèm cookie; JS không đọc được cookie này.
+  withCredentials: true,
 });
-
-// Giải mã exp (ms) từ access token JWT mà không cần thư viện ngoài.
-// Trả về null nếu token không hợp lệ/không có exp.
-export const getAccessTokenExpMs = (token: string | null): number | null => {
-  if (!token) return null;
-  try {
-    const part = token.split('.')[1];
-    if (!part) return null;
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = b64 + '==='.slice((b64.length + 3) % 4);
-    const payload = JSON.parse(atob(padded));
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
-  } catch {
-    return null;
-  }
-};
 
 // Attach access token and Accept-Language header to every request
 api.interceptors.request.use((config) => {
@@ -44,29 +31,30 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Một promise refresh dùng chung cho mọi nơi (interceptor 401 + proactive refresh
-// lúc mở app) để không gọi /auth/refresh song song — refresh token xoay vòng, gọi
-// trùng sẽ làm một trong hai lần thất bại và văng đăng nhập oan.
+// Một promise refresh dùng chung cho mọi nơi (interceptor 401 + bootstrap lúc mở app)
+// để không gọi /auth/refresh song song — refresh cookie xoay vòng, gọi trùng sẽ làm
+// một trong hai lần thất bại và văng đăng nhập oan.
 let refreshPromise: Promise<string> | null = null;
 
 export const refreshAccessToken = (): Promise<string> => {
   if (refreshPromise) return refreshPromise;
 
-  const { refreshToken, setTokens, logout } = useAuthStore.getState();
-  if (!refreshToken) {
-    logout();
-    return Promise.reject(new Error('no_refresh_token'));
-  }
-
   refreshPromise = axios
-    .post<ApiResponse<AuthResponse>>(`${API_BASE_URL}/auth/refresh`, { refreshToken })
+    // Dùng axios trần (không qua interceptor của api) để tránh vòng lặp refresh khi
+    // chính /auth/refresh trả 401.
+    .post<ApiResponse<AuthResponse>>(
+      `${API_BASE_URL}/auth/refresh`,
+      {},
+      { withCredentials: true }
+    )
     .then(({ data }) => {
-      const { token, refreshToken: newRefreshToken } = data.data;
-      setTokens(token, newRefreshToken);
-      return token;
+      // setAuth thay vì chỉ set token: AuthResponse còn chứa user/role để AdminRoute
+      // và header hoạt động đúng sau khi reload trang.
+      useAuthStore.getState().setAuth(data.data);
+      return data.data.token;
     })
     .catch((err) => {
-      logout();
+      useAuthStore.getState().logout();
       throw err;
     })
     .finally(() => {
@@ -76,13 +64,40 @@ export const refreshAccessToken = (): Promise<string> => {
   return refreshPromise;
 };
 
-// Auto-refresh on 401
+/**
+ * Khôi phục phiên lúc mở app: thử refresh bằng HttpOnly cookie. Nếu thất bại thì
+ * chuyển hẳn sang guest thay vì hiển thị trạng thái "đã đăng nhập" giả.
+ */
+export const bootstrapAuth = async (): Promise<void> => {
+  if (useAuthStore.getState().status !== 'loading') return;
+  try {
+    await refreshAccessToken();
+  } catch {
+    useAuthStore.getState().logout();
+  }
+};
+
+// Auto-refresh on 401 (retry đúng một lần)
+const NO_REFRESH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/revoke',
+  '/auth/verify-email',
+  '/auth/resend-verification',
+  '/auth/google',
+];
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
+    const url: string = original?.url ?? '';
+    // Các call auth không được kích hoạt refresh: tránh vòng lặp và tránh việc
+    // /auth/revoke (đang đăng xuất) lại refresh thành công rồi đăng nhập lại.
+    const skipRefresh = NO_REFRESH_PATHS.some((path) => url.includes(path));
 
-    if (error.response?.status !== 401 || !original || original._retry) {
+    if (error.response?.status !== 401 || !original || original._retry || skipRefresh) {
       return Promise.reject(error);
     }
 

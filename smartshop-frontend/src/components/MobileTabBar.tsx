@@ -44,7 +44,7 @@ export default function MobileTabBar() {
   }, []);
 
   const items: TabItem[] = [
-    { to: '/products', label: t('products', { ns: 'product' }), icon: FiHome },
+    { to: '/', label: t('home', { ns: 'common' }), icon: FiHome },
     { to: '/flash-sales', label: t('flashSales', { ns: 'common' }), icon: FiZap },
     { to: '/cart', label: t('cart', { ns: 'common' }), icon: FiShoppingCart, count: cartCount },
     { to: '/orders', label: t('orders', { ns: 'common' }), icon: FiPackage, count: orderCount },

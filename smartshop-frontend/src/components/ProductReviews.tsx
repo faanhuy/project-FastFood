@@ -137,7 +137,7 @@ export default function ProductReviews({ productId }: Props) {
   const totalPages = Math.ceil(totalCount / PAGE_SIZE) || 1;
 
   return (
-    <section className="mt-8 bg-white rounded-2xl shadow-sm p-6">
+    <section id="reviews" className="mt-8 bg-white rounded-2xl shadow-sm p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">

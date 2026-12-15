@@ -1,11 +1,20 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useLocation, type RouteObject } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../store/authStore';
+import NotFoundPage from '../pages/NotFoundPage';
+import RouteErrorPage from '../pages/RouteErrorPage';
+import PendingCartActionRunner from '../components/PendingCartActionRunner';
+import PromoPopup from '../components/PromoPopup';
+import { PageLoading } from '../components/ui';
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
+import { useAdminRefreshStore } from '../store/useAdminRefreshStore';
 
 // User-facing pages
+const HomePage            = lazy(() => import('../pages/HomePage'));
 const LoginPage           = lazy(() => import('../pages/LoginPage'));
 const RegisterPage        = lazy(() => import('../pages/RegisterPage'));
+const VerifyEmailPage     = lazy(() => import('../pages/VerifyEmailPage'));
 const ProductListPage     = lazy(() => import('../pages/ProductListPage'));
 const ProductDetailPage   = lazy(() => import('../pages/ProductDetailPage'));
 const ComboDetailPage     = lazy(() => import('../pages/ComboDetailPage'));
@@ -18,11 +27,17 @@ const ReturnRequestsPage  = lazy(() => import('../pages/ReturnRequestsPage'));
 const ProfilePage         = lazy(() => import('../pages/ProfilePage'));
 const WishlistPage        = lazy(() => import('../pages/WishlistPage'));
 const PaymentResultPage   = lazy(() => import('../pages/PaymentResultPage'));
+const FAQPage             = lazy(() => import('../pages/content/FAQPage'));
+const PolicyPage          = lazy(() => import('../pages/content/PolicyPage'));
+const ContactPage         = lazy(() => import('../pages/content/ContactPage'));
+const FeedbackPage        = lazy(() => import('../pages/FeedbackPage'));
 
 // Admin pages (separate chunk — never loaded by regular users)
 const AdminDashboardPage       = lazy(() => import('../pages/admin/AdminDashboardPage'));
 const AdminProductPage         = lazy(() => import('../pages/admin/AdminProductPage'));
 const AdminOrderPage           = lazy(() => import('../pages/admin/AdminOrderPage'));
+const AdminDeliveryPage        = lazy(() => import('../pages/admin/AdminDeliveryPage'));
+const AdminCodPage             = lazy(() => import('../pages/admin/AdminCodPage'));
 const AdminCouponsPage         = lazy(() => import('../pages/admin/AdminCouponsPage'));
 const AdminFlashSalesPage      = lazy(() => import('../pages/admin/AdminFlashSalesPage'));
 const InventoryManagementPage  = lazy(() => import('../pages/admin/InventoryManagementPage'));
@@ -34,35 +49,65 @@ const AdminReturnRequestsPage  = lazy(() => import('../pages/admin/AdminReturnRe
 const AdminUsersPage           = lazy(() => import('../pages/admin/AdminUsersPage'));
 const AdminCsvImportPage       = lazy(() => import('../pages/admin/AdminCsvImportPage'));
 const AdminHealthPage          = lazy(() => import('../pages/admin/AdminHealthPage'));
+const AdminSettingsPage        = lazy(() => import('../pages/admin/AdminSettingsPage'));
+const AdminPopupPage           = lazy(() => import('../pages/admin/AdminPopupPage'));
+const AdminFeedbackPage        = lazy(() => import('../pages/admin/AdminFeedbackPage'));
 
 function PageLoader() {
   const { t } = useTranslation('common');
-  return (
-    <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm">
-      {t('loading')}
-    </div>
-  );
+  // Trễ ngắn để chuyển trang nhanh không bị nháy loader.
+  const show = useDelayedFlag(true, 150);
+  return show ? <PageLoading fullScreen label={t('loading')} /> : null;
 }
 
 function withSuspense(element: React.ReactElement) {
   return <Suspense fallback={<PageLoader />}>{element}</Suspense>;
 }
 
+// Root route rỗng chỉ để gắn errorElement cho toàn bộ cây route.
+// PendingCartActionRunner nằm trong router để có useNavigate.
+function RootLayout() {
+  // Nút "Làm mới" của admin tăng key → remount route hiện tại (cả page component,
+  // nên useEffect tải dữ liệu chạy lại). Phải đặt ở đây vì AdminLayout chỉ là con của page.
+  const adminRefreshKey = useAdminRefreshStore((s) => s.refreshKey);
+
+  return (
+    <>
+      <div key={adminRefreshKey} className="contents">
+        <Outlet />
+      </div>
+      <PendingCartActionRunner />
+      <PromoPopup />
+    </>
+  );
+}
+
 function PrivateRoute({ children }: { children: React.ReactNode }) {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
+  const status = useAuthStore((s) => s.status);
+  const location = useLocation();
+  if (status === 'loading') return <PageLoader />;
+  if (status === 'guest') {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
+  return <>{children}</>;
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, user } = useAuthStore();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const status = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+  const location = useLocation();
+  if (status === 'loading') return <PageLoader />;
+  if (status === 'guest') {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
   if (user?.role !== 'Admin') return <Navigate to="/products" replace />;
   return <>{children}</>;
 }
 
-const router = createBrowserRouter([
+const routes: RouteObject[] = [
   { path: '/login',    element: withSuspense(<LoginPage />) },
   { path: '/register', element: withSuspense(<RegisterPage />) },
+  { path: '/verify-email', element: withSuspense(<VerifyEmailPage />) },
   { path: '/products', element: withSuspense(<ProductListPage />) },
   { path: '/products/:slug', element: withSuspense(<ProductDetailPage />) },
   { path: '/combos/:id',     element: withSuspense(<ComboDetailPage />) },
@@ -113,6 +158,18 @@ const router = createBrowserRouter([
     path: '/admin/orders',
     element: withSuspense(
       <AdminRoute><AdminOrderPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/deliveries',
+    element: withSuspense(
+      <AdminRoute><AdminDeliveryPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/deliveries/cod',
+    element: withSuspense(
+      <AdminRoute><AdminCodPage /></AdminRoute>
     ),
   },
   {
@@ -182,6 +239,24 @@ const router = createBrowserRouter([
     ),
   },
   {
+    path: '/admin/settings',
+    element: withSuspense(
+      <AdminRoute><AdminSettingsPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/popups',
+    element: withSuspense(
+      <AdminRoute><AdminPopupPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/feedback',
+    element: withSuspense(
+      <AdminRoute><AdminFeedbackPage /></AdminRoute>
+    ),
+  },
+  {
     path: '/profile',
     element: withSuspense(
       <PrivateRoute><ProfilePage /></PrivateRoute>
@@ -194,8 +269,20 @@ const router = createBrowserRouter([
     ),
   },
   { path: '/payment/result', element: withSuspense(<PaymentResultPage />) },
-  { path: '/', element: <Navigate to="/products" replace /> },
-  { path: '*', element: <Navigate to="/products" replace /> },
+  { path: '/faq', element: withSuspense(<FAQPage />) },
+  { path: '/policies/:slug', element: withSuspense(<PolicyPage />) },
+  { path: '/contact', element: withSuspense(<ContactPage />) },
+  { path: '/feedback', element: withSuspense(<FeedbackPage />) },
+  { path: '/', element: withSuspense(<HomePage />) },
+  { path: '*', element: <NotFoundPage /> },
+];
+
+const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    errorElement: <RouteErrorPage />,
+    children: routes,
+  },
 ]);
 
 export default router;

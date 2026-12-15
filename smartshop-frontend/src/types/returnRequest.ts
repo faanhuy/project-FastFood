@@ -10,6 +10,7 @@ export const ReturnReason = {
   NotAsDescribed: 'NotAsDescribed',
   WrongSize: 'WrongSize',
   ChangedMind: 'ChangedMind',
+  DeliveryFailed: 'DeliveryFailed',
 } as const;
 export type ReturnReason = typeof ReturnReason[keyof typeof ReturnReason];
 
@@ -19,6 +20,7 @@ export const RETURN_REASON_INT: Record<ReturnReason, number> = {
   [ReturnReason.NotAsDescribed]: 2,
   [ReturnReason.WrongSize]: 3,
   [ReturnReason.ChangedMind]: 4,
+  [ReturnReason.DeliveryFailed]: 5,
 };
 
 export const RETURN_STATUS_INT: Record<ReturnStatus, number> = {
@@ -60,7 +62,17 @@ export const RETURN_REASON_LABELS: Record<ReturnReason, string> = {
   [ReturnReason.NotAsDescribed]: 'Không đúng mô tả',
   [ReturnReason.WrongSize]: 'Kích cỡ không phù hợp',
   [ReturnReason.ChangedMind]: 'Thay đổi ý định',
+  [ReturnReason.DeliveryFailed]: 'Giao hàng thất bại',
 };
+
+// Lý do khách được tự chọn khi tạo yêu cầu trả hàng. DeliveryFailed do hệ thống tự mở
+// khi hàng về cửa hàng nên không đưa vào select của khách.
+export const CUSTOMER_RETURN_REASONS: ReturnReason[] = [
+  ReturnReason.Defective,
+  ReturnReason.NotAsDescribed,
+  ReturnReason.WrongSize,
+  ReturnReason.ChangedMind,
+];
 
 export const RETURN_STATUS_LABELS: Record<ReturnStatus, string> = {
   [ReturnStatus.Pending]: 'Chờ xử lý',

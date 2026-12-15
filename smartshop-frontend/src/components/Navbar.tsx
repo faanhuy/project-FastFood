@@ -6,6 +6,7 @@ import {
   FiUser, FiHeart, FiMapPin, FiChevronDown, FiCheck, FiZap,
 } from 'react-icons/fi';
 import { useAuthStore } from '../store/authStore';
+import { logoutUser } from '../services/authService';
 import { cartService } from '../services/cartService';
 import { orderService } from '../services/orderService';
 import { useWishlistStore } from '../store/useWishlistStore';
@@ -27,7 +28,7 @@ const iconLinkClass =
 export default function Navbar({ children }: NavbarProps) {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { isAuthenticated, user, logout, cartVersion } = useAuthStore();
+  const { isAuthenticated, user, cartVersion } = useAuthStore();
   const wishlistCount = useWishlistStore((s) => s.productIds.size);
   const cartCount = useBadgeCountsStore((s) => s.cartCount);
   const orderCount = useBadgeCountsStore((s) => s.orderCount);
@@ -80,24 +81,25 @@ export default function Navbar({ children }: NavbarProps) {
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    orderService.getMyOrders(1, 1)
+    // Badge chỉ đếm đơn còn phải theo dõi, không phải tổng số đơn vĩnh viễn.
+    orderService.getMyOrders(1, 1, { activeOnly: true })
       .then((r) => setOrderCount(r.totalCount))
       .catch(() => setOrderCount(0));
   }, [isAuthenticated, setOrderCount]);
 
   const handleLogout = () => {
     resetBadgeCounts();
-    logout();
+    logoutUser();
     navigate('/login');
   };
 
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-t-4 border-gray-100 border-t-rose-500 bg-white/90 shadow-sm backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:gap-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4">
           {/* Logo */}
           <Link
-            to="/products"
+            to="/"
             className="flex shrink-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -116,7 +118,7 @@ export default function Navbar({ children }: NavbarProps) {
               <line x1="13.5" y1="26" x2="26.5" y2="26" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.9" />
             </svg>
             <div className="flex flex-col">
-              <span className="text-lg font-extrabold leading-tight tracking-tight text-rose-600">FastFood</span>
+              <span className="text-lg font-extrabold leading-tight tracking-tight text-rose-600">SmartShop</span>
               <span className="hidden text-[10px] leading-none text-gray-400 sm:block">Fast food — Same day delivery</span>
             </div>
           </Link>
@@ -137,6 +139,7 @@ export default function Navbar({ children }: NavbarProps) {
               onClick={() => setStoreDropdownOpen((o) => !o)}
               aria-haspopup="true"
               aria-expanded={storeDropdownOpen}
+              aria-label={selectedStore ? selectedStore.name : t('selectBranch', { ns: 'common' })}
               className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${
                 selectedStore
                   ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
@@ -144,7 +147,7 @@ export default function Navbar({ children }: NavbarProps) {
               }`}
             >
               <FiMapPin size={13} aria-hidden="true" className={selectedStore ? 'text-rose-500' : 'text-gray-400'} />
-              <span className="max-w-[72px] truncate font-medium sm:max-w-[120px]">
+              <span className="hidden max-w-[72px] truncate font-medium sm:inline sm:max-w-[120px]">
                 {selectedStore ? selectedStore.name : t('selectBranch', { ns: 'common' })}
               </span>
               <FiChevronDown
@@ -203,7 +206,11 @@ export default function Navbar({ children }: NavbarProps) {
           </div>
 
           {/* Center slot (search bar, etc.) */}
-          {children && <div className="max-w-xl flex-1">{children}</div>}
+          {children && (
+            <div className="order-last w-full min-w-0 sm:order-none sm:max-w-xl sm:flex-1">
+              {children}
+            </div>
+          )}
 
           {/* Right — auth actions */}
           <div className="flex shrink-0 items-center gap-1">
@@ -303,14 +310,14 @@ export default function Navbar({ children }: NavbarProps) {
                 </button>
               </>
             ) : (
-              <>
+              <div className="hidden items-center gap-1 sm:flex">
                 <Link to="/login" className={buttonClasses({ variant: 'ghost', size: 'sm' })}>
                   {t('login', { ns: 'auth' })}
                 </Link>
                 <Link to="/register" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
                   {t('register', { ns: 'auth' })}
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>

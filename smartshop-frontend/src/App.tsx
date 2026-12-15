@@ -2,38 +2,37 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import router from './router';
+import ErrorBoundary from './components/common/ErrorBoundary';
 import GlobalSignalR from './components/GlobalSignalR';
 import ChatWidget from './components/ChatWidget';
 import { InstallPrompt } from './components/InstallPrompt';
-import { useAuthStore } from './store/authStore';
-import { getAccessTokenExpMs, refreshAccessToken } from './services/api';
+import { bootstrapAuth } from './services/api';
+import i18n from './i18n';
 
 export default function App() {
-  // On app load authStore is rehydrated from localStorage, so the UI shows "logged in"
-  // while the access token (60 min) is usually already expired. Proactively refresh so a
-  // still-valid session continues silently; if the refresh token is also expired, log out
-  // instead of showing a fake logged-in state that breaks on the first request.
+  // Access token chỉ nằm trong memory; refresh token là HttpOnly cookie. Lúc mở app
+  // thử khôi phục phiên một lần, trong lúc chờ router hiển thị loading thay vì
+  // văng về /login oan.
   useEffect(() => {
-    const { isAuthenticated, accessToken, refreshToken, logout } = useAuthStore.getState();
-    if (!isAuthenticated) return;
+    void bootstrapAuth();
+  }, []);
 
-    const expMs = getAccessTokenExpMs(accessToken);
-    const stillValid = expMs !== null && expMs > Date.now() + 10_000; // 10s clock skew
-    if (stillValid) return;
-
-    if (!refreshToken) {
-      logout();
-      return;
-    }
-    refreshAccessToken().catch(() => {
-      /* refreshAccessToken already logs out on failure */
-    });
+  // Screen reader và SEO đọc đúng ngôn ngữ đang chọn (index.html mặc định vi).
+  useEffect(() => {
+    const syncLang = (lng: string) => {
+      document.documentElement.lang = lng;
+    };
+    syncLang(i18n.language);
+    i18n.on('languageChanged', syncLang);
+    return () => i18n.off('languageChanged', syncLang);
   }, []);
 
   return (
     <>
       <GlobalSignalR />
-      <RouterProvider router={router} />
+      <ErrorBoundary>
+        <RouterProvider router={router} />
+      </ErrorBoundary>
       <ChatWidget />
       <InstallPrompt />
       <Toaster position="top-right" toastOptions={{ duration: 3000 }} />

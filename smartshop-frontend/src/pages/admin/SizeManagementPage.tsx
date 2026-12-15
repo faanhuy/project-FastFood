@@ -168,7 +168,7 @@ export default function SizeManagementPage() {
       </div>
 
       {/* Sizes table */}
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
         {loading ? (
           <div className="p-8 text-center text-gray-400 text-sm">{t('admin:loadingSizes')}</div>
         ) : filteredSizes.length === 0 ? (
@@ -176,7 +176,7 @@ export default function SizeManagementPage() {
             {tab === 'all' ? t('admin:noSizes') : t('admin:noSizesInCategory', { category: SIZE_CATEGORY_LABELS[tab as SizeCategory] })}
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
                 <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('admin:sizeName')}</th>

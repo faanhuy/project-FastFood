@@ -34,6 +34,7 @@ export function PointHistoryList() {
       Expire: t('pointExpire'),
       Adjust: t('pointAdjust'),
       Reverse: t('pointReverse'),
+      Refund: t('pointRefund'),
     };
     return map[type] ?? type;
   };

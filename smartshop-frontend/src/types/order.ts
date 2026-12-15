@@ -14,6 +14,7 @@ export interface OrderItemDto {
   productId: string | null;
   comboId: string | null;
   productName: string;
+  productSlug: string | null;
   productImageUrl: string | null;
   quantity: number;
   unitPrice: number;
@@ -35,6 +36,7 @@ export interface OrderDto {
   totalAmount: number;
   discountAmount?: number;
   originalAmount?: number;
+  loyaltyPointsUsed?: number;
   shippingAddressId?: string;
   shippingAddress: string;
   shippingStreet?: string;
@@ -83,19 +85,31 @@ export const ORDER_STATUSES = [
   { value: 5, label: 'Đã giao',      key: 'Delivered',  color: 'bg-green-100 text-green-700'  },
   { value: 6, label: 'Đã hủy',       key: 'Cancelled',  color: 'bg-red-100 text-red-700'      },
   { value: 7, label: 'Hoàn tiền',    key: 'Refunded',   color: 'bg-gray-100 text-gray-700'    },
+  { value: 8, label: 'Đã trả hàng',  key: 'Returned',   color: 'bg-orange-100 text-orange-700'},
 ] as const;
 
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number]['value'];
 
-export function resolveOrderStatus(status: string | number): OrderStatusValue {
-  if (typeof status === 'number') return status as OrderStatusValue;
+/**
+ * Chuẩn hóa status từ API (có thể là enum name, số, hoặc label cũ).
+ * Trả undefined khi không nhận diện được - KHÔNG mặc định về Pending,
+ * vì như vậy đơn Returned/Refunded sẽ bị hiển thị nhầm thành "Chờ xác nhận".
+ */
+export function resolveOrderStatus(status: string | number): OrderStatusValue | undefined {
+  if (typeof status === 'number') {
+    return ORDER_STATUSES.find((s) => s.value === status)?.value;
+  }
   const n = Number(status);
   return (
-    ORDER_STATUSES.find((s) => s.key   === status)?.value ??
+    ORDER_STATUSES.find((s) => s.key === status)?.value ??
     ORDER_STATUSES.find((s) => s.label === status)?.value ??
-    (!Number.isNaN(n) ? ORDER_STATUSES.find((s) => s.value === n)?.value : undefined) ??
-    1
-  ) as OrderStatusValue;
+    (!Number.isNaN(n) ? ORDER_STATUSES.find((s) => s.value === n)?.value : undefined)
+  );
+}
+
+export function getOrderStatusInfo(status: string | number) {
+  const value = resolveOrderStatus(status);
+  return value === undefined ? undefined : ORDER_STATUSES.find((s) => s.value === value);
 }
 
 export interface BulkActionResult {

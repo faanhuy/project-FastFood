@@ -1,7 +1,6 @@
 import { useState, useCallback, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useAuthStore } from '../store/authStore';
 import { authService } from '../services/authService';
 import { getApiErrors } from '../utils/errorHandler';
 import AuthPageLayout from '../components/AuthPageLayout';
@@ -53,8 +52,10 @@ const AlertIcon = () => (
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
+  const redirectTo = from && from !== '/login' && from !== '/register' ? from : '/';
   const { t } = useTranslation(['auth', 'toast']);
-  const setAuth = useAuthStore((s) => s.setAuth);
 
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
   const [showPwd, setShowPwd] = useState(false);
@@ -70,15 +71,21 @@ export default function RegisterPage() {
     setErrors([]);
     setStatus('loading');
     try {
-      const auth = await authService.register(form);
-      setAuth(auth);
+      const pending = await authService.register(form);
       setStatus('success');
-      setTimeout(() => navigate('/'), 600);
+      // Đăng ký không còn trả token: phải xác minh email OTP trước khi đăng nhập.
+      setTimeout(
+        () =>
+          navigate(`/verify-email?email=${encodeURIComponent(pending.email)}`, {
+            state: { from: redirectTo },
+          }),
+        600
+      );
     } catch (err) {
       setErrors(getApiErrors(err, t('registerFailedDefault')));
       setStatus('idle');
     }
-  }, [form, status, setAuth, navigate, t]);
+  }, [form, status, navigate, t, redirectTo]);
 
   const btnLabel =
     status === 'loading' ? t('registering') :

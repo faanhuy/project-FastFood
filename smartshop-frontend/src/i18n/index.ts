@@ -26,7 +26,7 @@ i18n
     fallbackLng: 'vi',
     supportedLngs: ['vi', 'en'],
     defaultNS: 'common',
-    ns: ['common', 'auth', 'product', 'cart', 'order', 'admin', 'validation', 'toast'],
+    ns: ['common', 'auth', 'product', 'cart', 'order', 'admin', 'validation', 'toast', 'content', 'popup', 'feedback'],
     backend: {
       loadPath: '/locales/{{lng}}/{{ns}}.json',
     },

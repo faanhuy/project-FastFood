@@ -27,7 +27,7 @@ export default function Footer() {
                 <line x1="13" y1="23.5" x2="27" y2="23.5" stroke="#fcd34d" strokeWidth="3" strokeLinecap="round" />
                 <line x1="13.5" y1="26" x2="26.5" y2="26" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.9" />
               </svg>
-              <span className="text-white text-xl font-bold">FastFood</span>
+              <span className="text-white text-xl font-bold">SmartShop</span>
             </div>
             <p className="text-sm text-gray-400 leading-relaxed">
               {t('footerDescription')}
@@ -45,14 +45,17 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Account */}
+          {/* Support */}
           <div>
-            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">{t('accountSection')}</h4>
+            <h4 className="text-white font-semibold mb-4 text-sm uppercase tracking-wider">{t('supportSection')}</h4>
             <ul className="space-y-2.5 text-sm">
-              <li><Link to="/profile" className="hover:text-amber-300 transition-colors">{t('deliveryProfile')}</Link></li>
-              <li><Link to="/orders" className="hover:text-amber-300 transition-colors">{t('myDeliveries')}</Link></li>
-              <li><Link to="/login" className="hover:text-amber-300 transition-colors">{t('login', { ns: 'auth' })}</Link></li>
-              <li><Link to="/register" className="hover:text-amber-300 transition-colors">{t('register', { ns: 'auth' })}</Link></li>
+              <li><Link to="/faq" className="hover:text-amber-300 transition-colors">{t('faq')}</Link></li>
+              <li><Link to="/policies/shipping" className="hover:text-amber-300 transition-colors">{t('shippingPolicy')}</Link></li>
+              <li><Link to="/policies/returns" className="hover:text-amber-300 transition-colors">{t('returnPolicy')}</Link></li>
+              <li><Link to="/policies/privacy" className="hover:text-amber-300 transition-colors">{t('privacyPolicy')}</Link></li>
+              <li><Link to="/policies/terms" className="hover:text-amber-300 transition-colors">{t('termsPolicy')}</Link></li>
+              <li><Link to="/contact" className="hover:text-amber-300 transition-colors">{t('contactUs')}</Link></li>
+              <li><Link to="/feedback" className="hover:text-amber-300 transition-colors">{t('feedback')}</Link></li>
             </ul>
           </div>
 
@@ -89,7 +92,7 @@ export default function Footer() {
 
         {/* Divider + Bottom bar */}
         <div className="border-t border-gray-700 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
-          <span>© {new Date().getFullYear()} FastFood. {t('footerTagline')}</span>
+          <span>© {new Date().getFullYear()} SmartShop. {t('footerTagline')}</span>
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
             <span>{t('footerBranding')}</span>

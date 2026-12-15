@@ -15,6 +15,9 @@ import type { StockInfo } from '../types/store';
 import { FiArrowLeft, FiMapPin } from 'react-icons/fi';
 import RecommendationCarousel from '../components/RecommendationCarousel';
 import ProductReviews from '../components/ProductReviews';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { useAuthGate } from '../hooks/useAuthGate';
+import { PageLoading } from '../components/ui';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import StoreSelectorModal from '../components/StoreSelectorModal';
@@ -28,10 +31,12 @@ export default function ProductDetailPage() {
   const { t: tToast } = useTranslation('toast');
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, refreshCartCount } = useAuthStore();
+  const { refreshCartCount } = useAuthStore();
   const { selectedStore, fetchStores } = useStoreSelectionStore();
 
   const [product, setProduct] = useState<ProductDetailDto | null>(null);
+  usePageMeta({ title: product?.name });
+  const requireAuth = useAuthGate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -139,9 +144,7 @@ export default function ProductDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-400">
-        {t('common:loading')}
-      </div>
+      <PageLoading fullScreen label={t('common:loading')} />
     );
   }
 
@@ -157,10 +160,16 @@ export default function ProductDetailPage() {
   }
 
   const handleAddToCart = async () => {
-    if (!isAuthenticated) {
-      navigate('/login');
+    if (
+      !requireAuth({
+        type: 'product',
+        productId: product.id,
+        quantity,
+        sizeId: selectedSizeId ?? undefined,
+        redirectTo: '/cart',
+      })
+    )
       return;
-    }
     if (product.hasSizes && !selectedSizeId) {
       toast.error(tToast('selectSizeFirst'));
       return;
@@ -183,10 +192,16 @@ export default function ProductDetailPage() {
   };
 
   const handleBuyNow = async () => {
-    if (!isAuthenticated) {
-      navigate('/login');
+    if (
+      !requireAuth({
+        type: 'product',
+        productId: product.id,
+        quantity,
+        sizeId: selectedSizeId ?? undefined,
+        redirectTo: '/checkout',
+      })
+    )
       return;
-    }
     if (product.hasSizes && !selectedSizeId) {
       toast.error(tToast('selectSizeFirst'));
       return;

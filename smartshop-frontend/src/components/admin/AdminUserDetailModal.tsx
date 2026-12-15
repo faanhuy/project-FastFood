@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { FiX, FiMail, FiShoppingBag, FiDollarSign, FiCalendar, FiSlash } from 'react-icons/fi';
 import type { UserDto } from '../../services/adminUserService';
+import { ADMIN_ROLE_LABEL_KEYS } from '../../utils/userRole';
 
 interface Props {
   user: UserDto;
@@ -53,10 +54,12 @@ export default function AdminUserDetailModal({ user, onClose }: Props) {
             className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${
               user.role === 'Admin'
                 ? 'bg-indigo-100 text-indigo-700'
-                : 'bg-gray-100 text-gray-700'
+                : user.role === 'Courier'
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-gray-100 text-gray-700'
             }`}
           >
-            {user.role === 'Admin' ? t('adminRole') : t('customerRole')}
+            {t(ADMIN_ROLE_LABEL_KEYS[user.role] ?? 'customerRole')}
           </span>
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${

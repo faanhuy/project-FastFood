@@ -5,8 +5,11 @@ import {
   FiGrid, FiPackage, FiShoppingBag, FiTag, FiLogOut, FiMenu,
   FiExternalLink, FiMapPin, FiArchive, FiPercent, FiSliders,
   FiLayers, FiRotateCcw, FiChevronDown, FiChevronRight, FiUsers, FiActivity,
+  FiTruck, FiDollarSign, FiRefreshCw, FiImage, FiMessageSquare, FiSettings,
 } from 'react-icons/fi';
 import { useAuthStore } from '../store/authStore';
+import { logoutUser } from '../services/authService';
+import { useAdminRefreshStore } from '../store/useAdminRefreshStore';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -17,6 +20,7 @@ interface NavChild {
   to: string;
   label: string;
   icon: React.ElementType;
+  end?: boolean;
 }
 
 interface NavGroup {
@@ -62,6 +66,7 @@ function NavGroupItem({ group, onClose }: { group: NavGroup; onClose?: () => voi
             <NavLink
               key={child.to}
               to={child.to}
+              end={child.end}
               onClick={onClose}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
@@ -84,9 +89,9 @@ function NavGroupItem({ group, onClose }: { group: NavGroup; onClose?: () => voi
 function SidebarContent({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation('admin');
   const navigate = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
 
-  const handleLogout = () => { logout(); navigate('/login'); };
+  const handleLogout = () => { logoutUser(); navigate('/login'); };
 
   const NAV_ITEMS: NavItem[] = [
     { to: '/admin', label: t('navOverview'), icon: FiGrid, end: true },
@@ -106,7 +111,10 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
       icon: FiShoppingBag,
       children: [
         { to: '/admin/orders',          label: t('navDeliveries'), icon: FiShoppingBag },
+        { to: '/admin/deliveries',      label: t('navShipments'),  icon: FiTruck, end: true },
+        { to: '/admin/deliveries/cod',  label: t('navCodReconciliation'), icon: FiDollarSign },
         { to: '/admin/return-requests', label: t('navReturns'),    icon: FiRotateCcw   },
+        { to: '/admin/feedback',       label: t('navFeedback'),   icon: FiMessageSquare },
       ],
     },
     {
@@ -117,16 +125,18 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
         { to: '/admin/inventory',    label: t('navInventory'),  icon: FiArchive  },
         { to: '/admin/coupons',      label: t('navCoupons'),    icon: FiTag      },
         { to: '/admin/flash-sales',  label: t('navFlashSales'), icon: FiPercent  },
+        { to: '/admin/popups',      label: t('navPopups'),     icon: FiImage    },
       ],
     },
     { to: '/admin/users', label: t('manageUsers'), icon: FiUsers },
+    { to: '/admin/settings', label: t('navSettings'), icon: FiSettings },
     { to: '/admin/health', label: t('healthNavItem'), icon: FiActivity },
   ];
 
   return (
     <div className="flex flex-col h-full bg-gray-900 text-white">
       <div className="px-5 py-4 border-b border-gray-700/60">
-        <p className="text-lg font-bold text-white">FastFood</p>
+        <p className="text-lg font-bold text-white">SmartShop</p>
         <span className="inline-block mt-1 text-[10px] font-semibold tracking-widest uppercase bg-rose-600 text-white px-2 py-0.5 rounded">
           Admin
         </span>
@@ -184,6 +194,9 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
 
 export default function AdminLayout({ children, title }: AdminLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { t } = useTranslation('admin');
+  // Remount ở cấp route (xem router RootLayout) → trang tải lại dữ liệu, không F5.
+  const triggerRefresh = useAdminRefreshStore((s) => s.triggerRefresh);
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
@@ -211,10 +224,20 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
           >
             <FiMenu size={20} />
           </button>
-          <h1 className="text-base font-semibold text-gray-800">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-800 sm:text-base">{title}</h1>
+          <button
+            type="button"
+            onClick={triggerRefresh}
+            title={t('refresh')}
+            aria-label={t('refresh')}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 sm:px-3"
+          >
+            <FiRefreshCw size={14} aria-hidden />
+            <span className="hidden sm:inline">{t('refresh')}</span>
+          </button>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
           {children}
         </main>
       </div>

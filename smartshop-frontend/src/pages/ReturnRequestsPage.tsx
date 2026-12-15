@@ -14,6 +14,7 @@ import { formatPrice, formatDateTime } from '../utils/formatters';
 import { getApiError } from '../utils/errorHandler';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import { PageLoading } from '../components/ui';
 
 export default function ReturnRequestsPage() {
   const { t } = useTranslation('order');
@@ -43,7 +44,7 @@ export default function ReturnRequestsPage() {
     return (
       <div className="min-h-screen bg-gray-50">
         <Navbar />
-        <div className="p-8 text-center text-gray-400">{t('loading')}</div>
+        <PageLoading label={t('common:loading')} />
         <Footer />
       </div>
     );

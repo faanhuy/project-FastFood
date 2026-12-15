@@ -1,11 +1,15 @@
 export interface AuthResponse {
   token: string;
-  refreshToken: string;
-  refreshTokenExpiry: string;
   email: string;
   firstName: string;
   lastName: string;
   role: string;
+}
+
+/** Kết quả đăng ký: tài khoản được tạo nhưng cần xác minh email trước khi đăng nhập. */
+export interface RegisterPendingResponse {
+  email: string;
+  requiresEmailVerification: true;
 }
 
 export interface ApiResponse<T> {
@@ -25,4 +29,9 @@ export interface RegisterRequest {
   password: string;
   firstName: string;
   lastName: string;
+}
+
+export interface VerifyEmailRequest {
+  email: string;
+  code: string;
 }

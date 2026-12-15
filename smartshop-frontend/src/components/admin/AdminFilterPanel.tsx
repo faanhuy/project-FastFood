@@ -71,7 +71,7 @@ export default function AdminFilterPanel({
       : (values[field.key] ?? '');
 
   const inputCls =
-    'px-3 py-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-rose-400 focus:border-rose-400 focus:outline-none disabled:opacity-50';
+    'w-full px-3 py-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-rose-400 focus:border-rose-400 focus:outline-none disabled:opacity-50';
 
   return (
     <div className="mb-4">
@@ -143,14 +143,14 @@ export default function AdminFilterPanel({
             <button
               onClick={handleApply}
               disabled={isLoading}
-              className="px-4 py-2 bg-rose-600 text-white rounded text-sm font-medium hover:bg-rose-700 transition-colors disabled:opacity-50"
+              className="flex-1 px-4 py-2 bg-rose-600 text-white rounded text-sm font-medium hover:bg-rose-700 transition-colors disabled:opacity-50 sm:flex-none"
             >
               {t('filterApply')}
             </button>
             <button
               onClick={handleReset}
               disabled={isLoading}
-              className="px-4 py-2 bg-gray-300 text-gray-700 rounded text-sm font-medium hover:bg-gray-400 transition-colors disabled:opacity-50"
+              className="flex-1 px-4 py-2 bg-gray-300 text-gray-700 rounded text-sm font-medium hover:bg-gray-400 transition-colors disabled:opacity-50 sm:flex-none"
             >
               {t('filterReset')}
             </button>

@@ -7,7 +7,11 @@ import type {
   ReturnReason,
   CreateReturnRequestRequest,
 } from '@/types/returnRequest';
-import { RETURN_REASON_LABELS, ReturnReason as ReturnReasonEnum } from '@/types/returnRequest';
+import {
+  CUSTOMER_RETURN_REASONS,
+  RETURN_REASON_LABELS,
+  ReturnReason as ReturnReasonEnum,
+} from '@/types/returnRequest';
 import { formatPrice } from '@/utils/formatters';
 
 interface Props {
@@ -95,9 +99,9 @@ export default function CreateReturnRequestModal({
               onChange={(e) => setReason(e.target.value as ReturnReason)}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
             >
-              {Object.entries(RETURN_REASON_LABELS).map(([key, label]) => (
+              {CUSTOMER_RETURN_REASONS.map((key) => (
                 <option key={key} value={key}>
-                  {label}
+                  {RETURN_REASON_LABELS[key]}
                 </option>
               ))}
             </select>

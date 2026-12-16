@@ -97,5 +97,7 @@
   "phonePlaceholder": "0901 234 567",
   "addressSaved": "Address saved",
   "reorder": "Order Again",
-  "reorderSuccess": "Items added to cart"
+  "reorderSuccess": "Items added to cart",
+  "availablePoints": "{{count}} points available",
+  "maxRedeemHint": "Up to {{max}} points for this order (30% of order value)"
 }

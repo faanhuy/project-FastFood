@@ -27,6 +27,7 @@
   "stockLeft": "{{count}} left in stock",
   "adding": "Adding...",
   "selectSize": "Select size",
+  "moreSizes": "+{{count}} more sizes",
   "addItem": "+ Add item",
   "sortNewest": "Newest",
   "sortBestSeller": "Best seller",
@@ -114,5 +115,15 @@
   "flashSaleRemaining": "{{count}} left",
   "flashSaleSoldOut": "Sold out",
   "viewAllFlashSales": "View all Flash Sales",
-  "noFlashSales": "No Flash Sales currently available"
+  "noFlashSales": "No Flash Sales currently available",
+  "searchPlaceholder": "Search dishes, combos, essentials...",
+  "priceFilter": "Price:",
+  "price_under50": "Under 50k",
+  "price_50to100": "50k – 100k",
+  "price_100to200": "100k – 200k",
+  "price_over200": "Over 200k",
+  "inStockOnly": "In stock",
+  "inStockThisPage": "(current page only)",
+  "noMatchingProducts": "No matching products",
+  "clearFilters": "Clear filters"
 }

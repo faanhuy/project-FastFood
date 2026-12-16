@@ -27,6 +27,7 @@
   "stockLeft": "Còn {{count}} sản phẩm",
   "adding": "Đang thêm...",
   "selectSize": "Chọn size",
+  "moreSizes": "+{{count}} size khác",
   "addItem": "+ Thêm món",
   "sortNewest": "Mới",
   "sortBestSeller": "Bán chạy",
@@ -114,5 +115,15 @@
   "flashSaleRemaining": "Còn {{count}} sản phẩm",
   "flashSaleSoldOut": "Hết hàng",
   "viewAllFlashSales": "Xem tất cả Flash Sale",
-  "noFlashSales": "Không có Flash Sale nào đang diễn ra"
+  "noFlashSales": "Không có Flash Sale nào đang diễn ra",
+  "searchPlaceholder": "Tìm món, combo, đồ dùng...",
+  "priceFilter": "Giá:",
+  "price_under50": "Dưới 50k",
+  "price_50to100": "50k – 100k",
+  "price_100to200": "100k – 200k",
+  "price_over200": "Trên 200k",
+  "inStockOnly": "Còn hàng",
+  "inStockThisPage": "(chỉ lọc trong trang này)",
+  "noMatchingProducts": "Không có sản phẩm phù hợp",
+  "clearFilters": "Xoá bộ lọc"
 }

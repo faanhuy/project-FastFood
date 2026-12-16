@@ -1,0 +1,92 @@
+{
+  "page": {
+    "title": "Gửi phản hồi",
+    "subtitle": "Chia sẻ trải nghiệm của bạn để SmartShop phục vụ tốt hơn.",
+    "myFeedback": "Phản hồi của tôi",
+    "noFeedback": "Bạn chưa gửi phản hồi nào.",
+    "adminNote": "Phản hồi từ SmartShop"
+  },
+  "form": {
+    "title": "Chúng tôi có thể cải thiện điều gì?",
+    "subtitle": "Mọi góp ý về sản phẩm, giao hàng, thanh toán hay website đều được ghi nhận.",
+    "orderContext": "Liên quan đến đơn hàng #{{orderId}}",
+    "category": "Chủ đề",
+    "subject": "Tiêu đề (không bắt buộc)",
+    "subjectPlaceholder": "Tóm tắt ngắn gọn vấn đề",
+    "message": "Nội dung",
+    "messagePlaceholder": "Mô tả chi tiết trải nghiệm hoặc vấn đề bạn gặp phải...",
+    "messageHint": "Tối thiểu {{min}} ký tự",
+    "charCount": "{{count}}/{{max}} ký tự",
+    "rating": "Mức độ hài lòng (không bắt buộc)",
+    "ratingStar": "Đánh giá {{star}} sao",
+    "ratingHint": "Bấm lại để bỏ chọn",
+    "contactEmail": "Email liên hệ",
+    "contactEmailPlaceholder": "ban@example.com",
+    "contactPhone": "Số điện thoại (không bắt buộc)",
+    "contactPhonePlaceholder": "0912 345 678",
+    "guestHint": "Bạn chưa đăng nhập. Hãy để lại email hoặc số điện thoại để chúng tôi có thể phản hồi bạn.",
+    "submit": "Gửi phản hồi",
+    "submitting": "Đang gửi...",
+    "successToast": "Cảm ơn bạn đã gửi phản hồi!",
+    "successTitle": "Đã gửi phản hồi",
+    "successMessage": "Chúng tôi đã nhận được góp ý của bạn và sẽ xem xét sớm nhất.",
+    "sendAnother": "Gửi phản hồi khác"
+  },
+  "errors": {
+    "messageRequired": "Vui lòng nhập nội dung phản hồi.",
+    "messageTooShort": "Nội dung cần ít nhất {{min}} ký tự.",
+    "messageTooLong": "Nội dung tối đa {{max}} ký tự.",
+    "emailInvalid": "Email không hợp lệ.",
+    "submitFailed": "Gửi phản hồi thất bại. Vui lòng thử lại."
+  },
+  "categories": {
+    "GeneralExperience": "Trải nghiệm chung",
+    "ProductQuality": "Chất lượng sản phẩm",
+    "DeliveryExperience": "Trải nghiệm giao hàng",
+    "Payment": "Thanh toán",
+    "WebsiteIssue": "Lỗi website",
+    "FeatureRequest": "Đề xuất tính năng",
+    "Other": "Khác"
+  },
+  "status": {
+    "New": "Mới",
+    "InReview": "Đang xem xét",
+    "Resolved": "Đã xử lý",
+    "Rejected": "Từ chối"
+  },
+  "source": {
+    "Web": "Website",
+    "DriverApp": "Ứng dụng shipper"
+  },
+  "admin": {
+    "title": "Quản lý phản hồi",
+    "totalCount": "Tổng cộng {{count}} phản hồi",
+    "filterSource": "Nguồn",
+    "filterStatus": "Trạng thái",
+    "filterCategory": "Chủ đề",
+    "loadFailed": "Không tải được danh sách phản hồi.",
+    "empty": "Chưa có phản hồi nào.",
+    "colCategory": "Chủ đề",
+    "colContent": "Nội dung",
+    "colContact": "Liên hệ",
+    "colSource": "Nguồn",
+    "colStatus": "Trạng thái",
+    "colCreatedAt": "Ngày gửi",
+    "colActions": "Thao tác",
+    "viewDetail": "Xem chi tiết",
+    "detailTitle": "Chi tiết phản hồi",
+    "ratingValue": "{{rating}} sao",
+    "subjectLabel": "Tiêu đề",
+    "messageLabel": "Nội dung",
+    "contactLabel": "Thông tin liên hệ",
+    "referenceLabel": "Tham chiếu",
+    "orderIdLabel": "Mã đơn hàng",
+    "shipmentIdLabel": "Mã vận đơn",
+    "pageUrlLabel": "Trang gửi",
+    "updateStatus": "Cập nhật trạng thái",
+    "adminNote": "Ghi chú của quản trị viên",
+    "adminNotePlaceholder": "Ghi chú nội bộ hoặc phản hồi cho khách hàng...",
+    "statusUpdated": "Đã cập nhật trạng thái phản hồi.",
+    "statusUpdateFailed": "Cập nhật trạng thái thất bại."
+  }
+}

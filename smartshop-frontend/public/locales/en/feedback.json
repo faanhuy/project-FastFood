@@ -1,0 +1,92 @@
+{
+  "page": {
+    "title": "Send feedback",
+    "subtitle": "Share your experience so SmartShop can serve you better.",
+    "myFeedback": "My feedback",
+    "noFeedback": "You haven't sent any feedback yet.",
+    "adminNote": "Reply from SmartShop"
+  },
+  "form": {
+    "title": "What can we improve?",
+    "subtitle": "Anything about products, delivery, payment or the website is welcome.",
+    "orderContext": "Related to order #{{orderId}}",
+    "category": "Topic",
+    "subject": "Subject (optional)",
+    "subjectPlaceholder": "A short summary of the issue",
+    "message": "Message",
+    "messagePlaceholder": "Describe your experience or the problem in detail...",
+    "messageHint": "At least {{min}} characters",
+    "charCount": "{{count}}/{{max}} characters",
+    "rating": "Satisfaction (optional)",
+    "ratingStar": "Rate {{star}} stars",
+    "ratingHint": "Click again to clear",
+    "contactEmail": "Contact email",
+    "contactEmailPlaceholder": "you@example.com",
+    "contactPhone": "Phone number (optional)",
+    "contactPhonePlaceholder": "0912 345 678",
+    "guestHint": "You are not signed in. Leave an email or phone number so we can reply to you.",
+    "submit": "Send feedback",
+    "submitting": "Sending...",
+    "successToast": "Thanks for your feedback!",
+    "successTitle": "Feedback sent",
+    "successMessage": "We received your feedback and will review it soon.",
+    "sendAnother": "Send another"
+  },
+  "errors": {
+    "messageRequired": "Please enter your feedback message.",
+    "messageTooShort": "The message must be at least {{min}} characters.",
+    "messageTooLong": "The message can be at most {{max}} characters.",
+    "emailInvalid": "Invalid email address.",
+    "submitFailed": "Failed to send feedback. Please try again."
+  },
+  "categories": {
+    "GeneralExperience": "General experience",
+    "ProductQuality": "Product quality",
+    "DeliveryExperience": "Delivery experience",
+    "Payment": "Payment",
+    "WebsiteIssue": "Website issue",
+    "FeatureRequest": "Feature request",
+    "Other": "Other"
+  },
+  "status": {
+    "New": "New",
+    "InReview": "In review",
+    "Resolved": "Resolved",
+    "Rejected": "Rejected"
+  },
+  "source": {
+    "Web": "Website",
+    "DriverApp": "Driver app"
+  },
+  "admin": {
+    "title": "Feedback management",
+    "totalCount": "{{count}} feedback entries in total",
+    "filterSource": "Source",
+    "filterStatus": "Status",
+    "filterCategory": "Category",
+    "loadFailed": "Could not load feedback.",
+    "empty": "No feedback yet.",
+    "colCategory": "Category",
+    "colContent": "Content",
+    "colContact": "Contact",
+    "colSource": "Source",
+    "colStatus": "Status",
+    "colCreatedAt": "Sent at",
+    "colActions": "Actions",
+    "viewDetail": "View detail",
+    "detailTitle": "Feedback detail",
+    "ratingValue": "{{rating}} stars",
+    "subjectLabel": "Subject",
+    "messageLabel": "Message",
+    "contactLabel": "Contact information",
+    "referenceLabel": "Reference",
+    "orderIdLabel": "Order ID",
+    "shipmentIdLabel": "Shipment ID",
+    "pageUrlLabel": "Page",
+    "updateStatus": "Update status",
+    "adminNote": "Admin note",
+    "adminNotePlaceholder": "Internal note or a reply to the customer...",
+    "statusUpdated": "Feedback status updated.",
+    "statusUpdateFailed": "Failed to update status."
+  }
+}

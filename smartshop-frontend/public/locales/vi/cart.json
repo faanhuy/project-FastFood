@@ -97,5 +97,7 @@
   "phonePlaceholder": "0901 234 567",
   "addressSaved": "Đã lưu địa chỉ mới",
   "reorder": "Mua lại",
-  "reorderSuccess": "Đã thêm món vào giỏ hàng"
+  "reorderSuccess": "Đã thêm món vào giỏ hàng",
+  "availablePoints": "{{count}} điểm khả dụng",
+  "maxRedeemHint": "Tối đa {{max}} điểm cho đơn này (30% giá trị đơn)"
 }

@@ -171,5 +171,7 @@
   "healthLoadFailed": "Không thể tải trạng thái hệ thống",
   "healthRefreshed": "Đã làm mới trạng thái hệ thống",
   "chatFailed": "Không gửi được tin nhắn. Vui lòng thử lại.",
-  "chatInterrupted": "Câu trả lời bị gián đoạn. Vui lòng thử lại."
+  "chatInterrupted": "Câu trả lời bị gián đoạn. Vui lòng thử lại.",
+  "emailVerified": "Xác minh email thành công",
+  "emailVerificationResent": "Đã gửi lại mã xác minh"
 }

@@ -1,0 +1,58 @@
+{
+  "faq": {
+    "title": "Frequently asked questions",
+    "subtitle": "What customers ask most when ordering at SmartShop.",
+    "items": {
+      "ordering": {
+        "q": "How do I place an order?",
+        "a": "Pick a branch, add items to your cart, choose a delivery address and press Place order at checkout. COD orders are created immediately; VNPay orders go to the payment gateway to pay upfront."
+      },
+      "payment": {
+        "q": "Which payments does SmartShop accept?",
+        "a": "Three options: COD (pay on delivery), VNPay (pay online) and bank transfer (BankTransfer). Delivery fee is currently 0đ."
+      },
+      "cancel": {
+        "q": "Can I cancel my order?",
+        "a": "You can cancel yourself while the order is still Pending, on the order detail page. Once the shop confirms it, please call the hotline for help."
+      },
+      "returns": {
+        "q": "How do returns and refunds work?",
+        "a": "You can request a return within 7 days of ordering from the order detail page (delivered orders, or prepaid orders before delivery). The shop reviews the request and refunds via the original payment method."
+      },
+      "points": {
+        "q": "How do reward points work?",
+        "a": "Each point is worth 10đ and can cover up to 30% of an order at checkout. Points are earned per order and shown under Rewards in your profile."
+      }
+    }
+  },
+  "policies": {
+    "shipping": {
+      "title": "Shipping policy",
+      "body": "SmartShop delivers from the branch you select when ordering. Delivery is currently free (0đ) on every order.\n\nOnce an order is confirmed, the shop dispatches a courier and you can follow the tracking code, courier and delivery milestones right on the order detail page.\n\nIf a delivery fails, the courier records the reason and tries again. After the maximum attempts the goods return to the shop and the order is marked returned so the shop can reach you."
+    },
+    "returns": {
+      "title": "Return policy",
+      "body": "You can request a return within 7 days of ordering, for delivered orders or orders paid before delivery.\n\nOn the order detail page, press Request return and describe the reason. The shop reviews each request; once approved, the refund is processed through the original payment method (COD or VNPay).\n\nIf a request is rejected, you will see the reason in the order detail and can submit a new request."
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "body": "SmartShop uses the information you provide (name, phone, address, email) only to process orders, deliver them and support you afterwards.\n\nCouriers only receive the recipient details needed for delivery. We do not sell customer data to third parties.\n\nPasswords are stored hashed. You can change your password under Profile → Security and view or delete saved addresses at any time."
+    },
+    "terms": {
+      "title": "Terms of use",
+      "body": "By using SmartShop you agree to provide accurate order information and to order only for lawful shopping purposes.\n\nPrices, stock and promotions are shown for the branch you select and may change over time. An order is only valid once the system records it successfully.\n\nAbuse of coupons, reward points or the ordering system may lead to cancelled orders or account suspension."
+    }
+  },
+  "contact": {
+    "title": "Contact SmartShop",
+    "subtitle": "Need help with an order? Call the hotline or visit the nearest branch.",
+    "hotline": "Hotline",
+    "email": "Email",
+    "hours": "Opening hours",
+    "hoursValue": "Daily 8:00 – 22:00",
+    "address": "Area",
+    "branchesTitle": "Branches",
+    "noBranches": "Could not load the branch list."
+  },
+  "policyNotFound": "This policy page was not found."
+}

@@ -1,0 +1,58 @@
+{
+  "faq": {
+    "title": "Câu hỏi thường gặp",
+    "subtitle": "Những điều khách hay hỏi khi đặt món ở SmartShop.",
+    "items": {
+      "ordering": {
+        "q": "Tôi đặt hàng như thế nào?",
+        "a": "Chọn chi nhánh, thêm món vào giỏ, chọn địa chỉ nhận hàng rồi bấm Đặt hàng tại trang thanh toán. Đơn COD được tạo ngay; đơn VNPay chuyển sang cổng thanh toán để trả trước."
+      },
+      "payment": {
+        "q": "SmartShop nhận thanh toán nào?",
+        "a": "Ba hình thức: COD (trả khi nhận hàng), VNPay (trả online) và chuyển khoản ngân hàng (BankTransfer). Phí giao hàng hiện là 0đ."
+      },
+      "cancel": {
+        "q": "Tôi huỷ đơn được không?",
+        "a": "Bạn tự huỷ được khi đơn còn ở trạng thái Chờ xác nhận, tại trang chi tiết đơn. Sau khi cửa hàng xác nhận, hãy liên hệ hotline để được hỗ trợ."
+      },
+      "returns": {
+        "q": "Đổi trả và hoàn tiền ra sao?",
+        "a": "Bạn có thể gửi yêu cầu trả hàng trong 7 ngày kể từ khi đặt, từ trang chi tiết đơn (đơn đã giao hoặc đã thanh toán trước khi giao). Cửa hàng duyệt yêu cầu rồi hoàn tiền theo phương thức đã trả."
+      },
+      "points": {
+        "q": "Điểm thưởng dùng thế nào?",
+        "a": "Mỗi điểm trị giá 10đ và được dùng tối đa 30% giá trị đơn ở bước thanh toán. Điểm tích luỹ theo đơn hàng và hiển thị ở mục Điểm thưởng trong hồ sơ."
+      }
+    }
+  },
+  "policies": {
+    "shipping": {
+      "title": "Chính sách vận chuyển",
+      "body": "SmartShop giao hàng từ chi nhánh bạn chọn khi đặt món. Phí giao hàng hiện là 0đ cho mọi đơn.\n\nSau khi đơn được xác nhận, cửa hàng sẽ điều phối shipper và bạn có thể theo dõi mã vận đơn, shipper và các mốc giao ngay trong trang chi tiết đơn hàng.\n\nNếu giao không thành công, shipper sẽ ghi nhận lý do và thử lại. Sau số lần thử tối đa, hàng được trả về cửa hàng và đơn chuyển sang trạng thái đã trả hàng để cửa hàng liên hệ lại với bạn."
+    },
+    "returns": {
+      "title": "Chính sách đổi trả",
+      "body": "Bạn có thể gửi yêu cầu trả hàng trong 7 ngày kể từ ngày đặt, với đơn đã giao hoặc đơn đã thanh toán trước khi giao.\n\nVào trang chi tiết đơn hàng, bấm Yêu cầu trả hàng và mô tả lý do. Cửa hàng xem xét từng yêu cầu; khi được duyệt, số tiền hoàn sẽ được xử lý theo phương thức thanh toán ban đầu (COD hoặc VNPay).\n\nNếu yêu cầu bị từ chối, bạn sẽ thấy lý do trong chi tiết đơn và có thể gửi lại yêu cầu mới."
+    },
+    "privacy": {
+      "title": "Chính sách bảo mật",
+      "body": "SmartShop chỉ dùng thông tin bạn cung cấp (tên, số điện thoại, địa chỉ, email) để xử lý đơn hàng, giao hàng và hỗ trợ sau bán.\n\nShipper chỉ nhận thông tin người nhận cần cho việc giao hàng. Chúng tôi không bán dữ liệu khách hàng cho bên thứ ba.\n\nMật khẩu được lưu dưới dạng hash. Bạn có thể đổi mật khẩu trong Hồ sơ → Bảo mật và xem/xoá địa chỉ đã lưu bất cứ lúc nào."
+    },
+    "terms": {
+      "title": "Điều khoản sử dụng",
+      "body": "Khi dùng SmartShop, bạn cam kết cung cấp thông tin đặt hàng chính xác và chỉ đặt hàng cho mục đích mua sắm hợp pháp.\n\nGiá, tồn kho và khuyến mãi được hiển thị theo chi nhánh bạn chọn và có thể thay đổi theo thời điểm. Đơn hàng chỉ có hiệu lực sau khi hệ thống ghi nhận thành công.\n\nCác hành vi lạm dụng mã giảm giá, điểm thưởng hoặc hệ thống đặt hàng có thể dẫn tới việc huỷ đơn hoặc khoá tài khoản."
+    }
+  },
+  "contact": {
+    "title": "Liên hệ SmartShop",
+    "subtitle": "Cần hỗ trợ đơn hàng? Gọi hotline hoặc ghé chi nhánh gần bạn.",
+    "hotline": "Hotline",
+    "email": "Email",
+    "hours": "Giờ mở cửa",
+    "hoursValue": "Mỗi ngày 8:00 – 22:00",
+    "address": "Khu vực",
+    "branchesTitle": "Chi nhánh",
+    "noBranches": "Chưa tải được danh sách chi nhánh."
+  },
+  "policyNotFound": "Không tìm thấy trang chính sách này."
+}

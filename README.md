@@ -104,15 +104,36 @@ See `.env.example` for full list.
 ├── src/
 │   ├── SmartShop.Domain/         # Entities, value objects, interfaces
 │   ├── SmartShop.Application/    # CQRS handlers, DTOs, validators
-│   ├── SmartShop.Infrastructure/ # EF Core, Redis, JWT, AI services
-│   └── SmartShop.WebAPI/         # Controllers, middleware, SignalR hubs
+│   ├── SmartShop.Infrastructure/ # EF Core, Redis, JWT, AI services, Kafka
+│   ├── SmartShop.WebAPI/         # Controllers, middleware, SignalR hubs
+│   ├── SmartShop.Gateway/        # YARP reverse proxy
+│   ├── Shared/                  # SmartShop.Contracts + SmartShop.Shared.Messaging
+│   └── Services/
+│       ├── Delivery/            # Delivery service (Kafka + PostgreSQL)
+│       ├── Inventory/
+│       └── Notification/
 ├── tests/
-│   ├── SmartShop.Application.Tests/   # 65+ unit tests
-│   └── SmartShop.Domain.Tests/
-└── smartshop-frontend/                # React 19 + TypeScript + Vite
+│   ├── SmartShop.Application.Tests/
+│   ├── SmartShop.Delivery.Tests/
+│   ├── SmartShop.Domain.Tests/
+│   └── load/                    # k6 load-test script
+├── smartshop-frontend/          # React 19 + TypeScript + Vite (storefront + admin)
+└── smartshop-driver/            # Driver PWA (React 19 + TypeScript + Vite)
 ```
 
 **Patterns**: Clean Architecture, CQRS (MediatR), Repository, Factory (`Entity.Create()`), Soft Delete, Audit Trail, Optimistic Concurrency
+
+## Delivery service
+
+Microservice giao hàng riêng, **Kafka 2 chiều** với Core và **PostgreSQL** riêng (outbox/inbox, dedup `EventId`).
+
+- Core → Delivery: `smartshop.order.ready-for-delivery` (tạo shipment).
+- Delivery → Core/Notification: `smartshop.shipment.status-changed` (áp trạng thái đơn, COD → `PaymentStatus = Paid`).
+- Consumer retry có backoff rồi đẩy DLQ `*.dlq`; message mang header `correlation-id` + `traceparent`.
+- Tài xế phục vụ nhiều chi nhánh (`courier_stores`), đối soát COD theo ngày (`cod_remittances`), admin tại `/admin/deliveries/cod`.
+- Driver PWA `smartshop-driver/`: đổi trạng thái đơn, COD, offline queue với `clientEventId`.
+
+Chạy bằng Docker: `docker compose up -d postgres-delivery delivery-service`. Metrics Prometheus: `GET http://localhost:5292/metrics`. Load test: xem `tests/load/README.md`.
 
 ## API Overview (30+ controllers)
 

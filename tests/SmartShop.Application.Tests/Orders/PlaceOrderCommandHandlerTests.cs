@@ -7,8 +7,11 @@ using SmartShop.Domain.Common.Exceptions;
 using Xunit;
 using SmartShop.Application.Features.Orders.Commands.PlaceOrder;
 using SmartShop.Application.Interfaces;
+using SmartShop.Contracts.Events;
 using SmartShop.Domain.Entities;
+using SmartShop.Domain.Enums;
 using SmartShop.Domain.Interfaces;
+using System.Text.Json;
 using CartEntity = SmartShop.Domain.Entities.Cart;
 
 namespace SmartShop.Application.Tests.Orders;
@@ -114,6 +117,35 @@ public class PlaceOrderCommandHandlerTests
         result.Should().NotBeNull();
         result.UserId.Should().Be(userId);
         result.TotalAmount.Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task Handle_WithRedeemedPoints_AddsPointTransactionExplicitly()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var cart = CartEntity.Create(userId);
+        cart.AddItem(productId, "Laptop", null, 5, 100m); // 500đ → trần 30% = 150đ
+        var product = Product.Create("Laptop", "Desc", 100m, Guid.NewGuid(), "laptop");
+
+        _cartRepo.Setup(r => r.GetByUserIdAsync(userId, default)).ReturnsAsync(cart);
+        _productRepo.Setup(r => r.GetByIdAsync(productId, default)).ReturnsAsync(product);
+        SetupActiveStore();
+        SetupInventory(productId, 10);
+        SetupDefaultAddress();
+        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+
+        var account = LoyaltyAccount.Create(userId);
+        account.EarnPoints(50m, Guid.NewGuid());
+        _loyaltyRepo.Setup(r => r.GetByUserIdAsync(userId, default)).ReturnsAsync(account);
+
+        await CreateHandler().Handle(
+            new PlaceOrderCommand(userId, _storeId, _addressId, null, null, UsePoints: 10), default);
+
+        // Phải Add tường minh, nếu không EF coi PointTransaction là Modified và UPDATE 0 row.
+        _loyaltyRepo.Verify(r => r.AddTransactionAsync(
+            It.Is<PointTransaction>(p => p.Type == PointTransactionType.Redeem && p.Points == 10m),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -364,5 +396,107 @@ public class PlaceOrderCommandHandlerTests
         result.ShippingStreet.Should().Be("123 Đường Lê Lợi");
         result.ShippingWardName.Should().BeNull();
         result.ShippingProvinceName.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ValidAddress_SnapshotsRecipientOntoOrder()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var cart = CartEntity.Create(userId);
+        cart.AddItem(productId, "Laptop", null, 1, 100m);
+        var product = Product.Create("Laptop", "Desc", 100m, Guid.NewGuid(), "laptop");
+
+        var address = UserAddress.Create(
+            userId, "Home", "Nguyễn Văn A", "0912345678",
+            "123 Đường Lê Lợi", null, null);
+        _userAddressRepo.Setup(r => r.GetByIdAsync(_addressId, default)).ReturnsAsync(address);
+
+        Order? createdOrder = null;
+        _orderRepo
+            .Setup(r => r.AddAsync(It.IsAny<Order>(), default))
+            .Callback<Order, CancellationToken>((order, _) => createdOrder = order)
+            .Returns(Task.CompletedTask);
+
+        _cartRepo.Setup(r => r.GetByUserIdAsync(userId, default)).ReturnsAsync(cart);
+        _productRepo.Setup(r => r.GetByIdAsync(productId, default)).ReturnsAsync(product);
+        SetupActiveStore();
+        SetupInventory(productId, 10);
+        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+
+        await CreateHandler().Handle(ValidCommand(userId), default);
+
+        // Snapshot phải lấy từ UserAddress lúc đặt hàng, không phải từ user/địa chỉ đọc lại sau đó.
+        createdOrder.Should().NotBeNull();
+        createdOrder!.RecipientName.Should().Be(address.RecipientName);
+        createdOrder.RecipientPhone.Should().Be(address.Phone);
+    }
+
+    /// <summary>Bắt mọi OutboxMessage được add để assert theo EventType.</summary>
+    private List<OutboxMessage> CaptureOutboxMessages()
+    {
+        var messages = new List<OutboxMessage>();
+        _outboxRepo
+            .Setup(r => r.AddAsync(It.IsAny<OutboxMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboxMessage, CancellationToken>((m, _) => messages.Add(m))
+            .Returns(Task.CompletedTask);
+        return messages;
+    }
+
+    private void SetupValidOrder(Guid userId, Guid productId)
+    {
+        var cart = CartEntity.Create(userId);
+        cart.AddItem(productId, "Laptop", null, 2, 100m);
+        var product = Product.Create("Laptop", "Desc", 100m, Guid.NewGuid(), "laptop");
+
+        _cartRepo.Setup(r => r.GetByUserIdAsync(userId, default)).ReturnsAsync(cart);
+        _productRepo.Setup(r => r.GetByIdAsync(productId, default)).ReturnsAsync(product);
+        SetupActiveStore();
+        SetupInventory(productId, 10);
+        SetupDefaultAddress();
+        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+    }
+
+    [Fact]
+    public async Task Handle_CodOrder_AddsReadyForDeliveryOutboxMessage()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        SetupValidOrder(userId, productId);
+        var outboxMessages = CaptureOutboxMessages();
+
+        var result = await CreateHandler().Handle(
+            new PlaceOrderCommand(userId, _storeId, _addressId, null, null, 0, PaymentMethod.COD), default);
+
+        var readyMessage = outboxMessages
+            .Should().ContainSingle(m => m.EventType == nameof(OrderReadyForDeliveryIntegrationEvent)).Which;
+
+        // Cùng transaction và cùng AggregateKey với OrderPlaced để giữ thứ tự theo đơn.
+        readyMessage.AggregateKey.Should().Be(result.Id.ToString());
+
+        var payload = JsonSerializer.Deserialize<OrderReadyForDeliveryIntegrationEvent>(
+            readyMessage.Payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        payload.Should().NotBeNull();
+        payload!.OrderId.Should().Be(result.Id);
+        payload.CodAmount.Should().Be(result.TotalAmount);
+        payload.TotalAmount.Should().Be(result.TotalAmount);
+        payload.RecipientPhone.Should().Be("0901234567");
+        payload.ItemCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Handle_VnPayOrder_DoesNotAddReadyForDeliveryOutboxMessage()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        SetupValidOrder(userId, productId);
+        var outboxMessages = CaptureOutboxMessages();
+
+        await CreateHandler().Handle(
+            new PlaceOrderCommand(userId, _storeId, _addressId, null, null, 0, PaymentMethod.VNPay), default);
+
+        // VNPay chỉ phát khi callback thanh toán thành công (C4), không phát lúc đặt đơn.
+        outboxMessages.Should().NotContain(m => m.EventType == nameof(OrderReadyForDeliveryIntegrationEvent));
     }
 }

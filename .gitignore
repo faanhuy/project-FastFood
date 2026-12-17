@@ -403,3 +403,8 @@ learning/
 src/SmartShop.Gateway/scripts/
 #tool                                                                                                                        
 tools/backup-drive.ps1  
+start-all.ps1
+
+# Runtime-uploaded images in dev (delivery proof = PII, popup = admin upload)
+smartshop-frontend/public/images/delivery-proofs/
+smartshop-frontend/public/images/popups/

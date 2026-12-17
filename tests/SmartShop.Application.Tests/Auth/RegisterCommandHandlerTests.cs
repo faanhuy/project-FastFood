@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using SmartShop.Application.Common.Interfaces;
@@ -14,28 +15,51 @@ public class RegisterCommandHandlerTests
 {
     private readonly Mock<IUserRepository> _userRepo = new();
     private readonly Mock<IPasswordHasher> _hasher = new();
-    private readonly Mock<IJwtTokenService> _jwt = new();
+    private readonly Mock<IEmailService> _email = new();
     private readonly Mock<IUnitOfWork> _uow = new();
-    private readonly Mock<ITokenHasher> _tokenHasher = new();
+    private readonly Mock<ILogger<RegisterCommandHandler>> _logger = new();
 
     private RegisterCommandHandler CreateHandler() =>
-        new(_userRepo.Object, _hasher.Object, _jwt.Object, _uow.Object, _tokenHasher.Object);
+        new(_userRepo.Object, _hasher.Object, _email.Object, _uow.Object, _logger.Object);
+
+    private void SetupHappyPath(string email = "new@test.com", string password = "password")
+    {
+        _userRepo.Setup(r => r.ExistsAsync(email, default)).ReturnsAsync(false);
+        _hasher.Setup(h => h.Hash(password)).Returns("hashed-password");
+        _hasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed-otp");
+        _email.Setup(e => e.SendEmailVerificationAsync(email, It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(Task.CompletedTask);
+        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+    }
 
     [Fact]
-    public async Task Handle_NewEmail_CreatesUserAndReturnsAuthResponse()
+    public async Task Handle_NewEmail_CreatesUnverifiedUserAndReturnsPendingResponse()
     {
-        _userRepo.Setup(r => r.ExistsAsync("new@test.com", default)).ReturnsAsync(false);
-        _hasher.Setup(h => h.Hash("password")).Returns("hashed");
-        _jwt.Setup(j => j.GenerateToken(It.IsAny<User>())).Returns("jwt-token");
-        _jwt.Setup(j => j.GenerateRefreshToken()).Returns("refresh-token");
-        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+        SetupHappyPath();
 
         var result = await CreateHandler().Handle(
             new RegisterCommand("new@test.com", "password", "Jane", "Doe"), default);
 
-        result.Token.Should().Be("jwt-token");
         result.Email.Should().Be("new@test.com");
-        result.FirstName.Should().Be("Jane");
+        result.RequiresEmailVerification.Should().BeTrue();
+
+        _userRepo.Verify(r => r.AddAsync(
+            It.Is<User>(u => !u.EmailVerified && u.Email == "new@test.com"), default), Times.Once);
+        _uow.Verify(u => u.SaveChangesAsync(default), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_NewEmail_SendsOtpEmail()
+    {
+        SetupHappyPath();
+
+        await CreateHandler().Handle(
+            new RegisterCommand("new@test.com", "password", "Jane", "Doe"), default);
+
+        _email.Verify(e => e.SendEmailVerificationAsync(
+            "new@test.com",
+            "Jane Doe",
+            It.Is<string>(otp => otp.Length == 6)), Times.Once);
     }
 
     [Fact]
@@ -47,35 +71,33 @@ public class RegisterCommandHandlerTests
             new RegisterCommand("exists@test.com", "password", "Jane", "Doe"), default);
 
         await act.Should().ThrowAsync<ConflictException>();
-    }
-
-    [Fact]
-    public async Task Handle_NewEmail_SavesChangesTwice()
-    {
-        _userRepo.Setup(r => r.ExistsAsync("new@test.com", default)).ReturnsAsync(false);
-        _hasher.Setup(h => h.Hash("password")).Returns("hashed");
-        _jwt.Setup(j => j.GenerateToken(It.IsAny<User>())).Returns("jwt-token");
-        _jwt.Setup(j => j.GenerateRefreshToken()).Returns("refresh-token");
-        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
-
-        await CreateHandler().Handle(
-            new RegisterCommand("new@test.com", "password", "Jane", "Doe"), default);
-
-        _uow.Verify(u => u.SaveChangesAsync(default), Times.Exactly(2));
+        _email.Verify(e => e.SendEmailVerificationAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
     public async Task Handle_NewEmail_HashesPassword()
     {
-        _userRepo.Setup(r => r.ExistsAsync("new@test.com", default)).ReturnsAsync(false);
-        _hasher.Setup(h => h.Hash("mypassword")).Returns("hashed");
-        _jwt.Setup(j => j.GenerateToken(It.IsAny<User>())).Returns("jwt-token");
-        _jwt.Setup(j => j.GenerateRefreshToken()).Returns("refresh-token");
-        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+        SetupHappyPath(password: "mypassword");
 
         await CreateHandler().Handle(
             new RegisterCommand("new@test.com", "mypassword", "Jane", "Doe"), default);
 
         _hasher.Verify(h => h.Hash("mypassword"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_EmailSendFails_StillCompletesRegistration()
+    {
+        SetupHappyPath();
+        _email.Setup(e => e.SendEmailVerificationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ThrowsAsync(new InvalidOperationException("SMTP down"));
+
+        var result = await CreateHandler().Handle(
+            new RegisterCommand("new@test.com", "password", "Jane", "Doe"), default);
+
+        result.RequiresEmailVerification.Should().BeTrue();
+        _uow.Verify(u => u.SaveChangesAsync(default), Times.Once);
     }
 }

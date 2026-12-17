@@ -81,6 +81,52 @@
             }
         },
         {
+            "name": "Launch Delivery Service",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "prepare-delivery",
+            "program": "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API/bin/Debug/net8.0/SmartShop.Delivery.API.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API",
+            "stopAtEntry": false,
+            "justMyCode": true,
+            "exceptionOptions": [
+                {
+                    "exceptionFilter": "all",
+                    "breakMode": "never"
+                },
+                {
+                    // Conflict/NotFound được ExceptionHandlingMiddleware bắt → trả HTTP hợp lệ.
+                    "exceptionFilter": "user-unhandled",
+                    "breakMode": "never"
+                }
+            ],
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                // 5292 thay vì 5291: container delivery-service (docker compose) thường giữ 5291.
+                // Vẫn nên dừng container trước khi debug để không chia sẻ Kafka consumer group
+                // (prepare-delivery cố gắng làm việc đó; Docker lỗi thì task bỏ qua và vẫn launch).
+                "ASPNETCORE_URLS": "http://localhost:5292",
+                // Dùng chung key dev với Core để token đăng nhập từ Core debug được chấp nhận.
+                "Jwt__Key": "SmartShop-Dev-Secret-Key-2026-MinLength32Chars!",
+                "Jwt__Issuer": "SmartShop",
+                "Jwt__Audience": "SmartShopClients"
+            }
+        },
+        {
+            // Driver PWA (smartshop-driver) chạy cổng 5174, tách khỏi frontend khách/admin 5173.
+            "name": "Debug Driver Web",
+            "type": "chrome",
+            "request": "launch",
+            "preLaunchTask": "start-driver-react",
+            "url": "http://localhost:5174",
+            "webRoot": "${workspaceFolder}/smartshop-driver",
+            "timeout": 30000,
+            "sourceMapPathOverrides": {
+                "/@fs/*": "/*"
+            }
+        },
+        {
             // 1 cửa sổ Chrome debug, 2 tab: frontend (url) + Swagger của Core (runtimeArgs). Chờ Core nghe cổng 7046 rồi mới
             // mở để tab Swagger không bị "connection refused".
             "name": "Debug React Frontend + Swagger",
@@ -114,6 +160,23 @@
             "name": "Run Core + FE",
             "configurations": ["Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway", "Debug React Frontend + Swagger"],
             "preLaunchTask": "prepare-core-fe",
+            "stopAll": true
+        },
+        {
+            // Full cụm giao hàng: Core + Gateway + Delivery + FE khách/admin + driver app.
+            // prepare-fullstack build BE, bật hạ tầng và chạy Vite FE 5173; các config con tự chạy
+            // prepare-delivery (dừng container delivery, bật Postgres/Kafka) và start-driver-react.
+            "name": "Run Delivery + Driver App",
+            "configurations": [
+                "Launch Inventory Service",
+                "Launch Notification Service",
+                "Launch SmartShop WebAPI (no browser)",
+                "Launch SmartShop Gateway",
+                "Launch Delivery Service",
+                "Debug React Frontend + Swagger",
+                "Debug Driver Web"
+            ],
+            "preLaunchTask": "prepare-fullstack",
             "stopAll": true
         }
     ]

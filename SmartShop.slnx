@@ -7,6 +7,12 @@
     <Project Path="src/SmartShop.WebAPI/SmartShop.WebAPI.csproj" />
   </Folder>
   <Folder Name="/src/Services/" />
+  <Folder Name="/src/Services/Delivery/">
+    <Project Path="src/Services/Delivery/SmartShop.Delivery.API/SmartShop.Delivery.API.csproj" />
+    <Project Path="src/Services/Delivery/SmartShop.Delivery.Application/SmartShop.Delivery.Application.csproj" />
+    <Project Path="src/Services/Delivery/SmartShop.Delivery.Domain/SmartShop.Delivery.Domain.csproj" />
+    <Project Path="src/Services/Delivery/SmartShop.Delivery.Infrastructure/SmartShop.Delivery.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Services/Inventory/">
     <Project Path="src/Services/Inventory/SmartShop.Inventory.API/SmartShop.Inventory.API.csproj" />
     <Project Path="src/Services/Inventory/SmartShop.Inventory.Application/SmartShop.Inventory.Application.csproj" />
@@ -24,7 +30,9 @@
     <Project Path="src/Shared/SmartShop.Shared.Messaging/SmartShop.Shared.Messaging.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/load/SmartShop.LoadProducer/SmartShop.LoadProducer.csproj" />
     <Project Path="tests/SmartShop.Application.Tests/SmartShop.Application.Tests.csproj" />
+    <Project Path="tests/SmartShop.Delivery.Tests/SmartShop.Delivery.Tests.csproj" />
     <Project Path="tests/SmartShop.Inventory.Tests/SmartShop.Inventory.Tests.csproj" />
   </Folder>
 </Solution>

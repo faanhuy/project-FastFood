@@ -63,7 +63,22 @@ jobs:
           name: coverage-report
           path: ./coverage
 
-  # ── Job 2: Frontend Build ─────────────────────────────────────────────────
+  # ── Job 2: Delivery Service Tests ─────────────────────────────────────────
+  # Tách job riêng để test của service không phụ thuộc coverage threshold của Core.
+  test-delivery:
+    name: Delivery Service Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore
+        run: dotnet restore SmartShop.slnx
+      - name: Test
+        run: dotnet test tests/SmartShop.Delivery.Tests/SmartShop.Delivery.Tests.csproj -c Release --logger "trx;LogFileName=delivery-results.trx"
+
+  # ── Job 3: Frontend Build ─────────────────────────────────────────────────
   build-frontend:
     name: Frontend Build
     runs-on: ubuntu-latest
@@ -89,7 +104,7 @@ jobs:
         env:
           VITE_API_URL: "http://localhost:8080"
 
-  # ── Job 3: Backend Docker build check ────────────────────────────────────
+  # ── Job 4: Backend Docker build check ────────────────────────────────────
   build-backend-docker:
     name: Backend Docker Build Check
     runs-on: ubuntu-latest

@@ -65,6 +65,19 @@ public class LoginCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_UnverifiedEmail_ThrowsConflict()
+    {
+        var user = User.Create("test@test.com", "hashed", "John", "Doe", emailVerified: false);
+        _userRepo.Setup(r => r.GetByEmailAsync("test@test.com", default)).ReturnsAsync(user);
+        _hasher.Setup(h => h.Verify("password", "hashed")).Returns(true);
+
+        var act = () => CreateHandler().Handle(new LoginCommand("test@test.com", "password"), default);
+
+        var ex = await act.Should().ThrowAsync<ConflictException>();
+        ex.Which.MessageKey.Should().Be("error.auth_email_not_verified");
+    }
+
+    [Fact]
     public async Task Handle_ValidCredentials_CallsSaveChangesOnce()
     {
         var user = User.Create("test@test.com", "hashed", "John", "Doe");

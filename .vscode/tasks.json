@@ -116,14 +116,15 @@
         },
         {
             // Các phiên debug của compound khởi chạy song song, nên Chrome phải tự chờ Core nghe cổng HTTPS (7046)
-            // trước khi mở tab Swagger. Quá 120 giây Core vẫn chưa lên thì báo lỗi thay vì chờ mãi.
+            // trước khi mở tab Swagger. Quá 300 giây Core vẫn chưa lên thì báo lỗi thay vì chờ mãi
+            // (build + migrate + seed lần đầu có thể lâu hơn 120 giây).
             "label": "wait-for-core",
             "command": "powershell",
             "type": "process",
             "args": [
                 "-NoProfile",
                 "-Command",
-                "$deadline = (Get-Date).AddSeconds(120); while ((Get-Date) -lt $deadline) { if (Get-NetTCPConnection -LocalPort 7046 -State Listen -ErrorAction SilentlyContinue) { exit 0 }; Start-Sleep -Milliseconds 500 }; Write-Error 'Core (cong 7046) chua san sang sau 120 giay'; exit 1"
+                "$deadline = (Get-Date).AddSeconds(300); while ((Get-Date) -lt $deadline) { if (Get-NetTCPConnection -LocalPort 7046 -State Listen -ErrorAction SilentlyContinue) { exit 0 }; Start-Sleep -Milliseconds 500 }; Write-Error 'Core (cong 7046) chua san sang sau 300 giay'; exit 1"
             ],
             "problemMatcher": []
         },
@@ -175,6 +176,69 @@
             "command": "npm run dev",
             "options": {
                 "cwd": "${workspaceFolder}/smartshop-frontend"
+            },
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": ".",
+                    "file": 1,
+                    "location": 2,
+                    "message": 3
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "VITE",
+                    "endsPattern": "ready in|Local"
+                }
+            }
+        },
+        {
+            "label": "build-delivery",
+            "command": "dotnet",
+            "type": "process",
+            "args": [
+                "build",
+                "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API/SmartShop.Delivery.API.csproj",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            // Container delivery-service chiếm cổng 5291 và dùng chung consumer group "delivery-service"
+            // với bản chạy local → phải dừng trước khi debug. Chưa có container thì lệnh vẫn thành công.
+            "label": "delivery-stop-container",
+            "command": "powershell",
+            "type": "process",
+            "args": [
+                "-NoProfile",
+                "-Command",
+                "$id = docker ps -q --filter 'name=^smartshop-delivery$'; if ($id) { docker stop $id | Out-Null }; exit 0"
+            ],
+            "problemMatcher": []
+        },
+        {
+            // Postgres (5434) + Kafka (9092) mà appsettings.Development.json của Delivery trỏ tới. Idempotent.
+            "label": "delivery-infra-up",
+            "command": "docker",
+            "type": "process",
+            "args": ["compose", "--progress", "plain", "up", "-d", "--wait", "postgres-delivery", "kafka"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "prepare-delivery",
+            "dependsOrder": "sequence",
+            "dependsOn": ["delivery-stop-container", "delivery-infra-up", "build-delivery"],
+            "problemMatcher": []
+        },
+        {
+            // Driver PWA chạy song song với frontend chính (5174 vs 5173).
+            "label": "start-driver-react",
+            "type": "shell",
+            "command": "npm run dev",
+            "options": {
+                "cwd": "${workspaceFolder}/smartshop-driver"
             },
             "isBackground": true,
             "problemMatcher": {

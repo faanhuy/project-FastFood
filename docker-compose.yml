@@ -87,6 +87,24 @@ services:
       interval: 5s
       retries: 10
 
+  # Delivery Service DB — Postgres riêng, cùng pattern với postgres-inventory.
+  # Host port 5434 vì 5433 đã là inventory; container khác trong compose dùng postgres-delivery:5432.
+  postgres-delivery:
+    image: postgres:16-alpine
+    container_name: smartshop-postgres-delivery
+    environment:
+      POSTGRES_DB: smartshop_delivery
+      POSTGRES_USER: delivery
+      POSTGRES_PASSWORD: "${DELIVERY_DB_PASSWORD}"
+    ports:
+      - "5434:5432"
+    volumes:
+      - deliverydata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U delivery -d smartshop_delivery"]
+      interval: 5s
+      retries: 10
+
   # Notification Service DB — SQL Server riêng, instance riêng dù cùng engine với Core (không dùng chung `sqlserver`).
   # Host port 1434 (tránh trùng SQL Server Core ở 1433); container khác trong compose dùng sqlserver-notification:1433.
   sqlserver-notification:
@@ -126,7 +144,7 @@ services:
       Jwt__ExpiresInMinutes: "60"
       Groq__ApiKey: "${GROQ_API_KEY}"
       Groq__Model: "openai/gpt-oss-120b"
-      Cors__AllowedOrigins: "http://localhost:3000"
+      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174"
       Kafka__BootstrapServers: "kafka:29092"
       Grpc__InventoryServiceUrl: "http://inventory-service:8080"   # h2c, không TLS
       Internal__NotifyApiKey: "${INTERNAL_NOTIFY_API_KEY}"   # xác thực POST /api/internal/notify từ notification-service
@@ -168,6 +186,31 @@ services:
       Kafka__BootstrapServers: "kafka:29092"
     depends_on:
       postgres-inventory:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Delivery Service — REST thuần (health + API vận đơn), migrate tự chạy lúc start.
+  # Host port 5291 → container 8080; đặt sau inventory (5290) để không trùng cổng.
+  delivery-service:
+    build:
+      context: .
+      dockerfile: src/Services/Delivery/SmartShop.Delivery.API/Dockerfile
+    container_name: smartshop-delivery
+    ports:
+      - "5291:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DeliveryDb: "Host=postgres-delivery;Port=5432;Database=smartshop_delivery;Username=delivery;Password=${DELIVERY_DB_PASSWORD}"
+      Kafka__BootstrapServers: "kafka:29092"
+      Internal__CoreApiUrl: "http://backend:8080"
+      Internal__ApiKey: "${INTERNAL_NOTIFY_API_KEY}"
+      Jwt__Issuer: "SmartShop"
+      Jwt__Audience: "SmartShopClients"
+      Jwt__Key: "${JWT_KEY}"
+    depends_on:
+      postgres-delivery:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -216,6 +259,22 @@ services:
       - backend
     restart: unless-stopped
 
+  # Driver PWA (app tài xế) — project FE độc lập, build tĩnh rồi serve bằng nginx.
+  # Host port 5174 giữ trùng với port dev của Vite để URL/`adb reverse` không phải đổi;
+  # chỉ cần tắt `npm run dev` trước khi chạy container này.
+  driver:
+    build:
+      context: ./smartshop-driver
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: "http://localhost:8000/api"   # gọi qua gateway, không gọi thẳng backend
+    container_name: smartshop-driver
+    ports:
+      - "5174:80"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
   gateway:
     build:
       context: .
@@ -227,9 +286,12 @@ services:
       Jwt__Issuer: "SmartShop"
       Jwt__Audience: "SmartShopClients"
       Jwt__Key: "${JWT_KEY}"        # cùng key với backend
+      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174"
       ReverseProxy__Clusters__core__Destinations__d1__Address:  "http://backend:8080/"
+      ReverseProxy__Clusters__delivery__Destinations__d1__Address: "http://delivery-service:8080/"
     depends_on:
       backend: { condition: service_started }
+      delivery-service: { condition: service_started }
     restart: unless-stopped
 
 volumes:
@@ -237,4 +299,5 @@ volumes:
   redisdata: {}
   uploads: {}   # uploaded product images
   inventorydata: {}
+  deliverydata: {}
   notificationdata: {}

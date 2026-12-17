@@ -49,13 +49,14 @@ public class CouponTests
     }
 
     [Fact]
-    public void CalculateDiscount_OrderBelowMinValue_ThrowsInvalidOperationException()
+    public void CalculateDiscount_OrderBelowMinValue_ThrowsConflictException()
     {
         var coupon = Make(minOrderValue: 200);
 
         var act = () => coupon.CalculateDiscount(100m);
 
-        act.Should().Throw<InvalidOperationException>();
+        var ex = act.Should().Throw<ConflictException>();
+        ex.Which.MessageKey.Should().Be("error.order_coupon_min_value");
     }
 
     // ── Use ───────────────────────────────────────────────────────────────────
@@ -90,7 +91,8 @@ public class CouponTests
 
         var act = () => coupon.Use();
 
-        act.Should().Throw<ConflictException>().WithMessage("*hết hạn*");
+        var ex = act.Should().Throw<ConflictException>();
+        ex.Which.MessageKey.Should().Be("error.order_coupon_expired");
     }
 
     [Fact]
@@ -101,7 +103,8 @@ public class CouponTests
 
         var act = () => coupon.Use();
 
-        act.Should().Throw<ConflictException>().WithMessage("*hết lượt*");
+        var ex = act.Should().Throw<ConflictException>();
+        ex.Which.MessageKey.Should().Be("error.order_coupon_used_up");
     }
 
     // ── Refund ────────────────────────────────────────────────────────────────

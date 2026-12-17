@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ProductDto } from '../types/product';
 import type { FlashSaleItemDto } from '../types/flashSale';
 import { getImageUrl } from '../utils/imageUrl';
+import { formatPrice } from '../utils/formatters';
 import { Badge, PriceTag } from './ui';
 import { FlashSaleBadge } from './FlashSaleBadge';
 import WishlistButton from './WishlistButton';
@@ -46,9 +47,11 @@ export default function ProductCard({
   className = '',
 }: ProductCardProps) {
   const { t } = useTranslation('product');
+  const sizePrices = product.sizes?.map((s) => s.effectivePrice ?? product.price) ?? [];
+  const minSizePrice = sizePrices.length > 0 ? Math.min(...sizePrices) : null;
   const displayPrice = flashSale
     ? flashSale.salePrice
-    : (product.effectivePrice ?? product.price);
+    : (minSizePrice ?? product.effectivePrice ?? product.price);
 
   /**
    * Giá gạch ngang: ưu tiên giá gốc khi có khuyến mãi/flash sale,
@@ -63,8 +66,8 @@ export default function ProductCard({
         : null;
 
   const cardClassName = [
-    'relative isolate flex flex-col bg-white transition-all duration-200 group',
-    'hover:shadow-lg hover:border-rose-200',
+    'relative isolate flex h-full flex-col bg-white transition-all duration-200 group',
+    'hover:shadow-lg hover:border-rose-200 hover:-translate-y-1',
     variantClasses[variant],
     outOfStock ? 'opacity-75' : '',
     flashSale ? 'border-orange-200 ring-1 ring-orange-200' : '',
@@ -82,7 +85,7 @@ export default function ProductCard({
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       />
 
-      <div className="relative flex flex-col flex-1">
+      <div className="relative flex flex-1 flex-col">
         <div className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden mb-3">
           {product.imageUrl ? (
             <img
@@ -124,17 +127,46 @@ export default function ProductCard({
 
         <p className={nameClasses[variant]}>{product.name}</p>
 
-        <div className="mt-2">
+        <div className="mt-2 flex flex-1 flex-col">
           <PriceTag
             price={displayPrice}
             originalPrice={referencePrice}
             size={variant === 'carousel' ? 'sm' : 'md'}
             showDiscount
           />
+
+          {/* Giá từng size: chip gọn để card có size và không size vẫn cân đối. */}
+          {product.hasSizes && product.sizes && product.sizes.length > 0 && (() => {
+            const limit = variant === 'carousel' ? 2 : 3;
+            const hidden = product.sizes.length - limit;
+            return (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {product.sizes.slice(0, limit).map((size) => (
+                  <span
+                    key={size.id}
+                    className="inline-flex max-w-full items-center gap-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 ring-1 ring-rose-100"
+                  >
+                    <span className="truncate">{size.label}</span>
+                    <span className="shrink-0 font-semibold text-rose-600">
+                      {formatPrice(size.effectivePrice ?? product.price)}
+                    </span>
+                  </span>
+                ))}
+                {hidden > 0 && (
+                  <span
+                    className="inline-flex items-center rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500"
+                    title={t('moreSizes', { count: hidden })}
+                  >
+                    +{hidden}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           {footer}
         </div>
 
-        {action && <div className="relative z-20 mt-2">{action}</div>}
+        {action && <div className="relative z-20 mt-auto pt-2">{action}</div>}
       </div>
     </div>
   );

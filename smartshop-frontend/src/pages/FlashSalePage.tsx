@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import { PageLoading } from '../components/ui';
 import { flashSaleService } from '../services/flashSaleService';
 import { CountdownTimer } from '../components/CountdownTimer';
 import { formatPrice } from '../utils/formatters';
@@ -32,7 +33,7 @@ export default function FlashSalePage() {
     return (
       <>
         <Navbar />
-        <div className="flex justify-center py-20 text-gray-400">{t('common:loading')}</div>
+        <PageLoading label={t('common:loading')} />
         <Footer />
       </>
     );
@@ -68,7 +69,7 @@ export default function FlashSalePage() {
                     <Link
                       key={`${item.flashSaleId}-${item.productId}-${item.sizeId}`}
                       to={`/products/${item.productId}${item.sizeId ? `?sizeId=${item.sizeId}` : ''}`}
-                      className="bg-white rounded-xl border shadow-sm hover:shadow-md transition-shadow p-4 flex flex-col gap-2"
+                      className="bg-white rounded-xl border shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-200 p-4 flex flex-col gap-2"
                     >
                       {item.imageUrl && (
                         <img

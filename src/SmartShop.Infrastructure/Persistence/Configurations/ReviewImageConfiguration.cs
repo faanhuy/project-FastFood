@@ -21,11 +21,8 @@ public class ReviewImageConfiguration : IEntityTypeConfiguration<ReviewImage>
             .IsRequired()
             .HasDefaultValue(0);
 
-        // Foreign key: ReviewImage → Review (cascade delete)
-        builder.HasOne(e => e.Review)
-            .WithMany()
-            .HasForeignKey(e => e.ReviewId)
-            .OnDelete(DeleteBehavior.Cascade);
+        // Foreign key ReviewImage → Review được cấu hình duy nhất ở ReviewConfiguration
+        // (HasMany Images). Không cấu hình lại ở đây để EF không tạo shadow FK ReviewId1.
 
         // Index cho việc query ảnh theo ReviewId
         builder.HasIndex(e => e.ReviewId);

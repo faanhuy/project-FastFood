@@ -5,6 +5,8 @@ export interface ValidateCouponResult {
   discountAmount: number;
   finalAmount: number;
   originalAmount: number;
+  /** Voucher gắn sản phẩm: id món để tính lại đúng 1 đơn vị khi giỏ thay đổi. */
+  productId?: string | null;
 }
 
 // DiscountType: 1 = Percentage, 2 = FixedAmount
@@ -45,10 +47,11 @@ export interface BulkActionResult {
 }
 
 export const couponService = {
-  async validate(code: string, orderTotal: number): Promise<ValidateCouponResult> {
+  async validate(code: string, orderTotal: number, productUnitPrice?: number): Promise<ValidateCouponResult> {
     const response = await api.post<ApiResponse<ValidateCouponResult>>('/coupons/validate', {
       code,
       orderTotal,
+      productUnitPrice,
     });
     return response.data.data!;
   },

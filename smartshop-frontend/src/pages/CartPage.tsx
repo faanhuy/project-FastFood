@@ -18,6 +18,8 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { PageLoading } from '../components/ui';
 import CouponInput from '../components/CouponInput';
+import { VoucherWallet } from '../components/loyalty/VoucherWallet';
+import type { UserVoucherDto } from '../types/loyalty';
 import type { ValidateCouponResult } from '../services/couponService';
 import { couponSession } from '../utils/couponSession';
 import { couponService } from '../services/couponService';
@@ -77,10 +79,21 @@ export default function CartPage() {
     return effectivePrices.get(key)?.effectivePrice ?? item.unitPrice;
   };
 
+  const getProductUnitPrice = (cartData: CartDto, productId: string): number | undefined => {
+    const unitPrices = cartData.items
+      .filter((item) => item.productId === productId)
+      .map((item) => getEffectiveUnitPrice(item));
+    return unitPrices.length > 0 ? Math.max(...unitPrices) : undefined;
+  };
+
   const revalidateCoupon = async (updatedCart: CartDto, code: string) => {
     const newTotal = updatedCart.items.reduce((sum, i) => sum + getEffectiveUnitPrice(i) * i.quantity, 0);
+    // Voucher gắn món chỉ giảm 1 đơn vị, cần gửi lại đúng giá 1 món khi giỏ thay đổi.
+    const productUnitPrice = appliedCoupon?.productId
+      ? getProductUnitPrice(updatedCart, appliedCoupon.productId)
+      : undefined;
     try {
-      const result = await couponService.validate(code, newTotal);
+      const result = await couponService.validate(code, newTotal, productUnitPrice);
       setAppliedCoupon(result);
       couponSession.save(code, result);
     } catch {
@@ -233,6 +246,20 @@ export default function CartPage() {
     setAppliedCoupon(null);
     setAppliedCode('');
     couponSession.clear();
+  };
+
+  // Chọn voucher từ ví: voucher gắn món ăn chỉ giảm 1 sản phẩm nên gửi giá 1 đơn vị.
+  const handleVoucherSelect = async (voucher: UserVoucherDto) => {
+    const productUnitPrice = voucher.productId && cart
+      ? getProductUnitPrice(cart, voucher.productId)
+      : undefined;
+
+    try {
+      const result = await couponService.validate(voucher.code, originalTotal, productUnitPrice);
+      handleCouponApplied(result, voucher.code);
+    } catch (err) {
+      toast.error(getApiError(err, tToast('couponError')));
+    }
   };
 
   const handleAddSuggestion = async (product: ProductDto) => {
@@ -445,6 +472,16 @@ export default function CartPage() {
                   </div>
                 ))}
               </div>
+
+              {/* Voucher cá nhân trong ví */}
+              <details className="mt-6 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
+                <summary className="cursor-pointer text-sm font-semibold text-gray-700">
+                  {tCommon('myVouchers')}
+                </summary>
+                <div className="mt-3">
+                  <VoucherWallet selectable onSelect={handleVoucherSelect} />
+                </div>
+              </details>
 
               {/* Mã giảm giá */}
               <div className="mt-6">

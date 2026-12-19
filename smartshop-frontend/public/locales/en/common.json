@@ -171,6 +171,9 @@
   "pointAdjust": "Adjusted",
   "pointReverse": "Reversed",
   "pointRefund": "Redeemed points refunded",
+  "pointCheckIn": "Daily check-in",
+  "pointSpinTicketPurchase": "Spin tickets",
+  "pointSpinReward": "Wheel prize",
   "availablePoints": "{{count}} points available",
   "installApp": "Install App",
   "installBannerTitle": "Install SmartShop on your device",
@@ -208,5 +211,6 @@
   "featuredProducts": "Featured products",
   "flashSalesSection": "Flash sales happening now",
   "itemsOnSale": "items on sale",
-  "ended": "Ended"
+  "ended": "Ended",
+  "myVouchers": "My vouchers"
 }

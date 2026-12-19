@@ -171,6 +171,9 @@
   "pointAdjust": "Điều chỉnh",
   "pointReverse": "Hoàn điểm",
   "pointRefund": "Trả lại điểm đã dùng",
+  "pointCheckIn": "Điểm danh",
+  "pointSpinTicketPurchase": "Đổi vé quay",
+  "pointSpinReward": "Trúng thưởng vòng quay",
   "availablePoints": "{{count}} điểm khả dụng",
   "installApp": "Cài đặt ứng dụng",
   "installBannerTitle": "Cài SmartShop lên thiết bị của bạn",
@@ -208,5 +211,6 @@
   "featuredProducts": "Sản phẩm nổi bật",
   "flashSalesSection": "Flash Sales đang diễn ra",
   "itemsOnSale": "món đang giảm giá",
-  "ended": "Đã kết thúc"
+  "ended": "Đã kết thúc",
+  "myVouchers": "Voucher của tôi"
 }

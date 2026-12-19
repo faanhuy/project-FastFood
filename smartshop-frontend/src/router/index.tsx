@@ -52,6 +52,16 @@ const AdminHealthPage          = lazy(() => import('../pages/admin/AdminHealthPa
 const AdminSettingsPage        = lazy(() => import('../pages/admin/AdminSettingsPage'));
 const AdminPopupPage           = lazy(() => import('../pages/admin/AdminPopupPage'));
 const AdminFeedbackPage        = lazy(() => import('../pages/admin/AdminFeedbackPage'));
+const AdminLoyaltySettingsPage    = lazy(() => import('../pages/admin/AdminLoyaltySettingsPage'));
+const AdminCheckInProgramPage     = lazy(() => import('../pages/admin/AdminCheckInProgramPage'));
+const AdminSpinProgramPage        = lazy(() => import('../pages/admin/AdminSpinProgramPage'));
+const AdminMembershipProgramPage  = lazy(() => import('../pages/admin/AdminMembershipProgramPage'));
+const AdminVoucherTemplatePage    = lazy(() => import('../pages/admin/AdminVoucherTemplatePage'));
+
+// Nút nổi Điểm danh & Vòng quay: tách chunk để khách chưa đăng nhập không tải.
+const LoyaltyWidget = lazy(() =>
+  import('../components/loyalty/LoyaltyWidget').then((module) => ({ default: module.LoyaltyWidget }))
+);
 
 function PageLoader() {
   const { t } = useTranslation('common');
@@ -78,6 +88,9 @@ function RootLayout() {
       </div>
       <PendingCartActionRunner />
       <PromoPopup />
+      <Suspense fallback={null}>
+        <LoyaltyWidget />
+      </Suspense>
     </>
   );
 }
@@ -254,6 +267,36 @@ const routes: RouteObject[] = [
     path: '/admin/feedback',
     element: withSuspense(
       <AdminRoute><AdminFeedbackPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/loyalty/settings',
+    element: withSuspense(
+      <AdminRoute><AdminLoyaltySettingsPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/loyalty/check-in',
+    element: withSuspense(
+      <AdminRoute><AdminCheckInProgramPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/loyalty/spin',
+    element: withSuspense(
+      <AdminRoute><AdminSpinProgramPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/loyalty/membership',
+    element: withSuspense(
+      <AdminRoute><AdminMembershipProgramPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/loyalty/vouchers',
+    element: withSuspense(
+      <AdminRoute><AdminVoucherTemplatePage /></AdminRoute>
     ),
   },
   {

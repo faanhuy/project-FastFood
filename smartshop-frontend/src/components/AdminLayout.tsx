@@ -6,6 +6,7 @@ import {
   FiExternalLink, FiMapPin, FiArchive, FiPercent, FiSliders,
   FiLayers, FiRotateCcw, FiChevronDown, FiChevronRight, FiUsers, FiActivity,
   FiTruck, FiDollarSign, FiRefreshCw, FiImage, FiMessageSquare, FiSettings,
+  FiAward, FiCalendar, FiZap,
 } from 'react-icons/fi';
 import { useAuthStore } from '../store/authStore';
 import { logoutUser } from '../services/authService';
@@ -126,6 +127,18 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
         { to: '/admin/coupons',      label: t('navCoupons'),    icon: FiTag      },
         { to: '/admin/flash-sales',  label: t('navFlashSales'), icon: FiPercent  },
         { to: '/admin/popups',      label: t('navPopups'),     icon: FiImage    },
+      ],
+    },
+    {
+      label: t('navLoyalty'),
+      icon: FiAward,
+      // Nhóm theo luồng nghiệp vụ: chương trình trước, phát hành sau, cấu hình cuối.
+      children: [
+        { to: '/admin/loyalty/check-in',   label: t('navLoyaltyCheckIn'),    icon: FiCalendar },
+        { to: '/admin/loyalty/spin',       label: t('navLoyaltySpin'),       icon: FiZap      },
+        { to: '/admin/loyalty/membership', label: t('navLoyaltyMembership'), icon: FiAward    },
+        { to: '/admin/loyalty/vouchers',   label: t('navLoyaltyVouchers'),   icon: FiTag      },
+        { to: '/admin/loyalty/settings',   label: t('navLoyaltySettings'),   icon: FiSettings },
       ],
     },
     { to: '/admin/users', label: t('manageUsers'), icon: FiUsers },

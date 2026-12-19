@@ -12,9 +12,11 @@ interface ImageUploadFieldProps {
   currentUrl: string | null | undefined;
   onUploaded: (url: string | null) => void;
   uploadFn?: (file: File) => Promise<string>; // NEW — default: imageService.upload
+  /** Nhãn hiện trên khung upload; null = ẩn (nơi gọi tự đặt tiêu đề). */
+  label?: string | null;
 }
 
-export default function ImageUploadField({ currentUrl, onUploaded, uploadFn }: ImageUploadFieldProps) {
+export default function ImageUploadField({ currentUrl, onUploaded, uploadFn, label }: ImageUploadFieldProps) {
   const { t } = useTranslation('common');
   const { t: tToast } = useTranslation('toast');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,7 +61,11 @@ export default function ImageUploadField({ currentUrl, onUploaded, uploadFn }: I
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{t('imageLabel')}</label>
+      {label !== null && (
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          {label ?? t('imageLabel')}
+        </label>
+      )}
       <input
         ref={inputRef}
         type="file"

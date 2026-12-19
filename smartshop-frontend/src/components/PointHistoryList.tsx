@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { loyaltyService } from '../services/loyaltyService';
 import type { PointTransactionDto } from '../types/loyalty';
+import { LOYALTY_POINTS_CHANGED } from '../utils/loyaltyEvents';
 
 export function PointHistoryList() {
   const { t } = useTranslation('common');
@@ -11,21 +12,29 @@ export function PointHistoryList() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const result = await loyaltyService.getTransactions(page);
-        setItems(result.items);
-        setTotalPages(result.totalPages);
-      } catch {
-        toast.error(t('toast:loyaltyLoadFailed'));
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await loyaltyService.getTransactions(page);
+      setItems(result.items);
+      setTotalPages(result.totalPages);
+    } catch {
+      toast.error(t('toast:loyaltyLoadFailed'));
+    } finally {
+      setLoading(false);
+    }
   }, [page, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Điểm danh / đổi vé / quay ở component khác cũng cập nhật lịch sử ngay.
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(LOYALTY_POINTS_CHANGED, reload);
+    return () => window.removeEventListener(LOYALTY_POINTS_CHANGED, reload);
+  }, [load]);
 
   const typeLabel = (type: string) => {
     const map: Record<string, string> = {
@@ -35,12 +44,16 @@ export function PointHistoryList() {
       Adjust: t('pointAdjust'),
       Reverse: t('pointReverse'),
       Refund: t('pointRefund'),
+      CheckIn: t('pointCheckIn'),
+      SpinTicketPurchase: t('pointSpinTicketPurchase'),
+      SpinReward: t('pointSpinReward'),
     };
     return map[type] ?? type;
   };
 
+  // SpinTicketPurchase ghi points dương nhưng thực chất là TRỪ điểm khi đổi vé.
   const isDeduction = (type: string) =>
-    type === 'Redeem' || type === 'Expire' || type === 'Reverse';
+    type === 'Redeem' || type === 'Expire' || type === 'Reverse' || type === 'SpinTicketPurchase';
 
   if (loading) return <div className="text-sm text-gray-400">{t('loading')}</div>;
 

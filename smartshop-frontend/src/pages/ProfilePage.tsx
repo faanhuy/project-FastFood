@@ -22,9 +22,13 @@ import { formatDate } from '@/utils/formatters';
 import { getImageUrl } from '@/utils/imageUrl';
 import ImageUploadField from '@/components/common/ImageUploadField';
 import { AddressSelector, type AddressSelection } from '@/components/AddressSelector';
-import { LoyaltyCard } from '@/components/LoyaltyCard';
+import { CheckInCard } from '@/components/loyalty/CheckInCard';
+import { MembershipCard } from '@/components/loyalty/MembershipCard';
+import { SpinWheel } from '@/components/loyalty/SpinWheel';
+import { VoucherWallet } from '@/components/loyalty/VoucherWallet';
 import { PointHistoryList } from '@/components/PointHistoryList';
 import { useConfirm } from '@/hooks/useConfirm';
+import { useLoyaltyWidgetStore } from '@/store/useLoyaltyWidgetStore';
 import { COMMON_ROLE_LABEL_KEYS } from '@/utils/userRole';
 
 type Tab = 'profile' | 'addresses' | 'security' | 'loyalty';
@@ -306,6 +310,8 @@ export default function ProfilePage() {
   const { t } = useTranslation(['common', 'toast']);
   const { updateUser } = useAuthStore();
   const { confirm, ConfirmDialog } = useConfirm();
+  const loyaltyWidgetVisible = useLoyaltyWidgetStore((state) => state.visible);
+  const setLoyaltyWidgetVisible = useLoyaltyWidgetStore((state) => state.setVisible);
   const [activeTab, setActiveTab] = useState<Tab>('profile');
 
   // Profile state
@@ -635,7 +641,28 @@ export default function ProfilePage() {
               <p className="text-sm text-gray-400 text-center py-8">{t('common:loading')}</p>
             ) : loyaltyAccount ? (
               <>
-                <LoyaltyCard account={loyaltyAccount} />
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-800">{t('loyalty:widgetTitle')}</p>
+                    <p className="text-xs text-gray-500">{t('loyalty:widgetToggleHint')}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLoyaltyWidgetVisible(!loyaltyWidgetVisible)}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      loyaltyWidgetVisible
+                        ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    }`}
+                  >
+                    {loyaltyWidgetVisible ? <FiEyeOff size={14} /> : <FiEye size={14} />}
+                    {loyaltyWidgetVisible ? t('loyalty:widgetHideShort') : t('loyalty:widgetShowShort')}
+                  </button>
+                </div>
+                <CheckInCard />
+                <SpinWheel />
+                <MembershipCard />
+                <VoucherWallet />
                 <div className="bg-white rounded-2xl shadow-sm p-6">
                   <h3 className="text-base font-semibold text-gray-800 mb-4">{t('common:pointsHistory')}</h3>
                   <PointHistoryList />

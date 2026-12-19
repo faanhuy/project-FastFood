@@ -20,6 +20,8 @@ public static class DependencyInjection
         services.AddTransient(typeof(IStreamPipelineBehavior<,>), typeof(ValidationStreamBehaviour<,>));
 
         services.AddScoped<IStoreStockSyncEmitter, StoreStockSyncEmitter>();
+        services.AddScoped<Features.Loyalty.Services.VoucherIssuanceService>();
+        services.AddScoped<Features.Loyalty.Services.RewardFulfillmentService>();
 
         return services;
     }

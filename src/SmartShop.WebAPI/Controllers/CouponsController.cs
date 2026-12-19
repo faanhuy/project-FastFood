@@ -61,7 +61,7 @@ public class CouponsController(IMediator mediator) : ControllerBase
         [FromBody] ValidateCouponRequest request, CancellationToken ct)
     {
         var result = await mediator.Send(
-            new ValidateCouponQuery(request.Code, request.OrderTotal, CurrentUserId), ct);
+            new ValidateCouponQuery(request.Code, request.OrderTotal, CurrentUserId, request.ProductUnitPrice), ct);
         return Ok(ApiResponse<ValidateCouponResponse>.Ok(result));
     }
 
@@ -78,6 +78,6 @@ public class CouponsController(IMediator mediator) : ControllerBase
     }
 }
 
-public record ValidateCouponRequest(string Code, decimal OrderTotal);
+public record ValidateCouponRequest(string Code, decimal OrderTotal, decimal? ProductUnitPrice = null);
 
 public record BulkDeleteCouponsRequest(List<Guid> CouponIds);

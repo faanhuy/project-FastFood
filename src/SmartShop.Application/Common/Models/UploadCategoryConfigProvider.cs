@@ -66,6 +66,16 @@ public static class UploadCategoryConfigProvider
             RequireImageOptimization: true,
             ResizeWidth: 1200,
             ResizeHeight: null  // Giữ aspect ratio
+        ),
+        // Ảnh cấu hình loyalty: banner vòng quay, ảnh quà, icon hạng.
+        [UploadCategory.LoyaltyImage] = new(
+            Category: UploadCategory.LoyaltyImage,
+            MaxSizeBytes: 5 * 1024 * 1024,
+            AllowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
+            StoragePath: "loyalty",
+            RequireImageOptimization: true,
+            ResizeWidth: 1200,
+            ResizeHeight: null  // Giữ aspect ratio
         )
     };
 

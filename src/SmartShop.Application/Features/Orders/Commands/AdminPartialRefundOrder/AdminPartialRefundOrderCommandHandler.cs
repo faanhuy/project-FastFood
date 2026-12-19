@@ -3,6 +3,7 @@ using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Entities;
 using SmartShop.Domain.Enums;
+using SmartShop.Domain.Events;
 using SmartShop.Domain.Interfaces;
 
 namespace SmartShop.Application.Features.Orders.Commands.AdminPartialRefundOrder;
@@ -12,7 +13,8 @@ public class AdminPartialRefundOrderCommandHandler(
     IOrderStatusHistoryRepository statusHistoryRepository,
     IReturnRequestRepository returnRequestRepository,
     IPaymentGateway paymentGateway,
-    IUnitOfWork unitOfWork) : IRequestHandler<AdminPartialRefundOrderCommand, OrderDto>
+    IUnitOfWork unitOfWork,
+    IMediator mediator) : IRequestHandler<AdminPartialRefundOrderCommand, OrderDto>
 {
     public async Task<OrderDto> Handle(AdminPartialRefundOrderCommand request, CancellationToken cancellationToken)
     {
@@ -91,6 +93,14 @@ public class AdminPartialRefundOrderCommandHandler(
 
         // 10. Save changes
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // 11. Phát sự kiện để loyalty/email/SignalR xử lý như các luồng đổi trạng thái khác.
+        await mediator.Publish(new OrderStatusChangedEvent(
+            order.Id,
+            order.UserId,
+            order.User?.Email ?? string.Empty,
+            $"{order.User?.FirstName} {order.User?.LastName}".Trim(),
+            order.Status.ToString()), cancellationToken);
 
         return new OrderDto
         {

@@ -85,6 +85,9 @@ public static class DependencyInjection
         services.AddScoped<IOrderFlashSaleUsageRepository, OrderFlashSaleUsageRepository>();
         services.AddScoped<ILoyaltyRepository, LoyaltyRepository>();
         services.AddScoped<ILoyaltyService, LoyaltyService>();
+        services.AddScoped<ILoyaltyProgramRepository, LoyaltyProgramRepository>();
+        services.AddScoped<IUserRewardRepository, UserRewardRepository>();
+        services.AddScoped<IMembershipRepository, MembershipRepository>();
         services.AddScoped<IOrderStockRestorer, OrderStockRestorer>();
         services.AddScoped<IPopupBannerRepository, PopupBannerRepository>();
         services.AddScoped<IFeedbackRepository, FeedbackRepository>();

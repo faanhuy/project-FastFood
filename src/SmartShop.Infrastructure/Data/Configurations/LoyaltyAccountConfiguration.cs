@@ -13,10 +13,13 @@ public class LoyaltyAccountConfiguration : IEntityTypeConfiguration<LoyaltyAccou
         builder.Property(e => e.UserId).IsRequired();
         builder.Property(e => e.TotalPoints).HasPrecision(18, 2);
         builder.Property(e => e.LifetimePoints).HasPrecision(18, 2);
+        builder.Property(e => e.TotalSpend).HasPrecision(18, 2);
         builder.Property(e => e.Tier).IsRequired();
+        builder.Property(e => e.RowVersion).IsRowVersion();
 
         // Unique index on UserId
         builder.HasIndex(e => e.UserId).IsUnique();
+        builder.HasIndex(e => e.MembershipTierId);
 
         // Many:1 LoyaltyAccount → User
         builder.HasOne(e => e.User)

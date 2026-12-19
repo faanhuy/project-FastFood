@@ -42,6 +42,7 @@ internal sealed class AppSettingsSeeder(
         await EnsureKeyAsync("FileStorage:LocalBasePath", "",         "text",   "Đường dẫn tuyệt đối lưu file upload (để trống = dùng wwwroot/uploads)", cancellationToken);
         await EnsureKeyAsync("FileStorage:LocalUrlPrefix", "/uploads", "text",   "Prefix URL trả về cho file upload (ví dụ /images)", cancellationToken);
         await EnsureKeyAsync("Loyalty:VndPerPoint",        "1000",     "number", "Số VND cần chi để được 1 điểm thưởng (ví dụ 1000 → mua 1000₫ được 1đ)", cancellationToken);
+        await EnsureKeyAsync("Loyalty:TicketValidDays",    "30",       "number", "Số ngày vé quay còn hạn sau khi được phát", cancellationToken);
     }
 
     private async Task EnsureKeyAsync(string key, string defaultValue, string dataType, string description, CancellationToken ct)

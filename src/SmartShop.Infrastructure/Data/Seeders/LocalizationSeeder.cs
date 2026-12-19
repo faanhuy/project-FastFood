@@ -327,6 +327,12 @@ internal sealed class LocalizationSeeder(
             // ── Loyalty — Vietnamese ──────────────────────────────────────────────────
             LocalizedMessage.Create("error.loyalty_insufficient_points", "vi",
                 "Số điểm không đủ. Điểm hiện có: {available}, yêu cầu: {required}.", "error"),
+            LocalizedMessage.Create("error.checkin_day_duplicated", "vi",
+                "Mốc ngày {day} bị trùng trong chương trình điểm danh.", "error"),
+            LocalizedMessage.Create("error.membership_tier_duplicated", "vi",
+                "Cấp hạng {level} bị trùng trong chương trình thành viên.", "error"),
+            LocalizedMessage.Create("error.membership_minspend_duplicated", "vi",
+                "Mốc chi tiêu {amount} bị trùng trong chương trình thành viên.", "error"),
 
             // ── Inventory — Vietnamese ────────────────────────────────────────────────
             LocalizedMessage.Create("error.inventory_insufficient_stock", "vi",
@@ -799,6 +805,12 @@ internal sealed class LocalizationSeeder(
             // ── Loyalty — English ──────────────────────────────────────────────────────
             LocalizedMessage.Create("error.loyalty_insufficient_points", "en",
                 "Insufficient points. Available: {available}, required: {required}.", "error"),
+            LocalizedMessage.Create("error.checkin_day_duplicated", "en",
+                "Day {day} is duplicated in the check-in program.", "error"),
+            LocalizedMessage.Create("error.membership_tier_duplicated", "en",
+                "Level {level} is duplicated in the membership program.", "error"),
+            LocalizedMessage.Create("error.membership_minspend_duplicated", "en",
+                "Spend threshold {amount} is duplicated in the membership program.", "error"),
 
             // ── Inventory — English ────────────────────────────────────────────────────
             LocalizedMessage.Create("error.inventory_insufficient_stock", "en",

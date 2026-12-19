@@ -77,6 +77,27 @@ public class ValidateCouponQueryHandlerTests
         result.FinalAmount.Should().Be(0m);
     }
 
+    [Fact]
+    public async Task Handle_ProductVoucher_DiscountsOnlyOneUnit()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var coupon = Coupon.Create(
+            "FREE1", DiscountType.Percentage, 100, DateTime.UtcNow.AddDays(7), 5, "desc", 0,
+            productId: productId);
+
+        _couponRepo.Setup(r => r.GetByCodeAsync("FREE1", default)).ReturnsAsync(coupon);
+        _couponRepo.Setup(r => r.HasUsageByUserAsync(coupon.Id, userId, default)).ReturnsAsync(false);
+
+        // Giỏ 5 món × 100k; chỉ 1 món được free.
+        var query = new ValidateCouponQuery("FREE1", 500m, userId, ProductUnitPrice: 100m);
+        var result = await CreateHandler().Handle(query, default);
+
+        result.DiscountAmount.Should().Be(100m);
+        result.FinalAmount.Should().Be(400m);
+        result.ProductId.Should().Be(productId);
+    }
+
     // ── Unhappy paths ─────────────────────────────────────────────────────────
 
     [Fact]

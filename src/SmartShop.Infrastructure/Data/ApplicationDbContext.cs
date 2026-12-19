@@ -73,6 +73,20 @@ public class ApplicationDbContext : DbContext
     public DbSet<LoyaltyAccount> LoyaltyAccounts { get; set; }
     public DbSet<PointTransaction> PointTransactions { get; set; }
 
+    // Loyalty reward programs
+    public DbSet<CheckInProgram> CheckInPrograms => Set<CheckInProgram>();
+    public DbSet<CheckInDayReward> CheckInDayRewards => Set<CheckInDayReward>();
+    public DbSet<DailyCheckIn> DailyCheckIns => Set<DailyCheckIn>();
+    public DbSet<SpinProgram> SpinPrograms => Set<SpinProgram>();
+    public DbSet<SpinPrize> SpinPrizes => Set<SpinPrize>();
+    public DbSet<SpinTicketLot> SpinTicketLots => Set<SpinTicketLot>();
+    public DbSet<SpinHistory> SpinHistories => Set<SpinHistory>();
+    public DbSet<MembershipProgram> MembershipPrograms => Set<MembershipProgram>();
+    public DbSet<MembershipTier> MembershipTiers => Set<MembershipTier>();
+    public DbSet<MembershipSpendEntry> MembershipSpendEntries => Set<MembershipSpendEntry>();
+    public DbSet<VoucherTemplate> VoucherTemplates => Set<VoucherTemplate>();
+    public DbSet<UserVoucher> UserVouchers => Set<UserVoucher>();
+
     public DbSet<OutboxMessage> OutboxMessages { get; set; }
     public DbSet<InboxMessage> InboxMessages { get; set; }
 

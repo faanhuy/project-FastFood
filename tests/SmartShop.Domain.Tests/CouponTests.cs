@@ -59,6 +59,58 @@ public class CouponTests
         ex.Which.MessageKey.Should().Be("error.order_coupon_min_value");
     }
 
+    // ── CalculateDiscountForProduct ──────────────────────────────────────────
+
+    [Fact]
+    public void CalculateDiscountForProduct_Percentage_AppliesToOneUnitOnly()
+    {
+        var coupon = Coupon.Create(
+            "FREE1", DiscountType.Percentage, 100, DateTime.UtcNow.AddDays(7), 5, "desc", 0,
+            productId: Guid.NewGuid());
+
+        // Giỏ 5 món × 100k = 500k, nhưng 100% chỉ free 1 món = 100k.
+        var discount = coupon.CalculateDiscountForProduct(orderTotal: 500m, productUnitPrice: 100m);
+
+        discount.Should().Be(100m);
+    }
+
+    [Fact]
+    public void CalculateDiscountForProduct_Percentage20_AppliesToUnitPrice()
+    {
+        var coupon = Coupon.Create(
+            "P20", DiscountType.Percentage, 20, DateTime.UtcNow.AddDays(7), 5, "desc", 0,
+            productId: Guid.NewGuid());
+
+        var discount = coupon.CalculateDiscountForProduct(orderTotal: 500m, productUnitPrice: 100m);
+
+        discount.Should().Be(20m); // 20% của 1 món, không phải của 500k
+    }
+
+    [Fact]
+    public void CalculateDiscountForProduct_FixedAmount_CapsAtOneUnit()
+    {
+        var coupon = Coupon.Create(
+            "FIX200", DiscountType.FixedAmount, 200, DateTime.UtcNow.AddDays(7), 5, "desc", 0,
+            productId: Guid.NewGuid());
+
+        var discount = coupon.CalculateDiscountForProduct(orderTotal: 500m, productUnitPrice: 100m);
+
+        discount.Should().Be(100m); // không vượt quá giá 1 món
+    }
+
+    [Fact]
+    public void CalculateDiscountForProduct_MissingProductPrice_ThrowsConflictException()
+    {
+        var coupon = Coupon.Create(
+            "FREE1", DiscountType.Percentage, 100, DateTime.UtcNow.AddDays(7), 5, "desc", 0,
+            productId: Guid.NewGuid());
+
+        var act = () => coupon.CalculateDiscountForProduct(orderTotal: 500m, productUnitPrice: 0m);
+
+        var ex = act.Should().Throw<ConflictException>();
+        ex.Which.MessageKey.Should().Be("error.order_voucher_product_required");
+    }
+
     // ── Use ───────────────────────────────────────────────────────────────────
 
     [Fact]

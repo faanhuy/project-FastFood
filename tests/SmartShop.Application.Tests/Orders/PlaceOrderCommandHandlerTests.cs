@@ -282,6 +282,33 @@ public class PlaceOrderCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ProductCoupon_DiscountsOnlyOneUnit()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var cart = CartEntity.Create(userId);
+        cart.AddItem(productId, "Laptop", null, 5, 100m); // 5 × 100k = 500k
+        var product = Product.Create("Laptop", "Desc", 100m, Guid.NewGuid(), "laptop");
+        var coupon = Coupon.Create(
+            "FREE1", SmartShop.Domain.Enums.DiscountType.Percentage, 100,
+            DateTime.UtcNow.AddDays(1), 5, "desc", 0, productId: productId);
+
+        _cartRepo.Setup(r => r.GetByUserIdAsync(userId, default)).ReturnsAsync(cart);
+        _productRepo.Setup(r => r.GetByIdAsync(productId, default)).ReturnsAsync(product);
+        SetupActiveStore();
+        SetupInventory(productId, 10);
+        SetupDefaultAddress();
+        _couponRepo.Setup(r => r.GetByCodeAsync("FREE1", default)).ReturnsAsync(coupon);
+        _couponRepo.Setup(r => r.HasUsageByUserAsync(coupon.Id, userId, default)).ReturnsAsync(false);
+        _uow.Setup(u => u.SaveChangesAsync(default)).ReturnsAsync(1);
+
+        var result = await CreateHandler().Handle(ValidCommand(userId, "FREE1"), default);
+
+        // Chỉ free 1 món (100k), không phải cả 5 món (500k).
+        result.DiscountAmount.Should().Be(100m);
+    }
+
+    [Fact]
     public async Task Handle_ExpiredCoupon_ThrowsConflictException()
     {
         var userId = Guid.NewGuid();

@@ -8,5 +8,6 @@ public enum UploadCategory
     ReviewImage,
     DeliveryProof,
     CsvImport,
-    PopupImage
+    PopupImage,
+    LoyaltyImage
 }

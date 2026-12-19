@@ -7,6 +7,7 @@ using SmartShop.Contracts.Events;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Domain.Entities;
 using SmartShop.Domain.Enums;
+using SmartShop.Domain.Events;
 using SmartShop.Domain.Interfaces;
 using System.Text.Json;
 
@@ -19,6 +20,7 @@ public class BulkUpdateOrdersCommandHandler(
     IOutboxRepository outboxRepository,
     IUserRepository userRepository,
     IUnitOfWork unitOfWork,
+    IMediator mediator,
     ILogger<BulkUpdateOrdersCommandHandler> logger
 ) : IRequestHandler<BulkUpdateOrdersCommand, BulkActionResult>
 {
@@ -32,6 +34,7 @@ public class BulkUpdateOrdersCommandHandler(
         var errors = new List<BulkItemError>();
         var succeeded = 0;
         var deliveredIds = new List<Guid>();
+        var changedOrders = new List<(Order Order, OrderStatus NewStatus)>();
 
         foreach (var id in request.OrderIds)
         {
@@ -48,16 +51,19 @@ public class BulkUpdateOrdersCommandHandler(
                 {
                     case "confirm":
                         order.UpdateStatus(OrderStatus.Confirmed);
+                        changedOrders.Add((order, OrderStatus.Confirmed));
                         succeeded++;
                         break;
                     case "ship":
                         order.UpdateStatus(OrderStatus.Shipped);
+                        changedOrders.Add((order, OrderStatus.Shipped));
                         succeeded++;
                         break;
                     case "deliver":
                         order.UpdateStatus(OrderStatus.Delivered);
                         order.SetDeliveredAt(DateTime.UtcNow);
                         deliveredIds.Add(order.Id);
+                        changedOrders.Add((order, OrderStatus.Delivered));
                         succeeded++;
                         break;
                     case "cancel":
@@ -65,6 +71,7 @@ public class BulkUpdateOrdersCommandHandler(
                         // reservation vẫn Reserved nên trả tồn Core + nhả giữ chỗ là hợp lệ.
                         order.Cancel();
                         await ReleaseStockForCancelledAsync(order, cancellationToken);
+                        changedOrders.Add((order, OrderStatus.Cancelled));
                         succeeded++;
                         break;
                     default:
@@ -79,6 +86,25 @@ public class BulkUpdateOrdersCommandHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Phát sự kiện sau khi đã lưu để loyalty/email/SignalR xử lý như đổi trạng thái đơn lẻ.
+        foreach (var (order, newStatus) in changedOrders)
+        {
+            try
+            {
+                var user = await userRepository.GetByIdAsync(order.UserId, cancellationToken);
+                await mediator.Publish(new OrderStatusChangedEvent(
+                    order.Id,
+                    order.UserId,
+                    user?.Email ?? string.Empty,
+                    user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim(),
+                    newStatus.ToString()), cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Bulk update {OrderId}: publish status event failed.", order.Id);
+            }
+        }
 
         // Chốt giữ chỗ cho các đơn vừa chuyển sang Delivered (cùng cơ chế UpdateOrderStatusCommandHandler).
         // Best-effort + idempotent theo orderId: Inventory lỗi không làm hỏng trạng thái đã lưu.

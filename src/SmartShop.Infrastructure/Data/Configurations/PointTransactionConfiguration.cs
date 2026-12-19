@@ -14,12 +14,18 @@ public class PointTransactionConfiguration : IEntityTypeConfiguration<PointTrans
         builder.Property(e => e.Points).HasPrecision(18, 2).IsRequired();
         builder.Property(e => e.Type).HasConversion<int>().IsRequired();
         builder.Property(e => e.Note).HasMaxLength(500);
+        builder.Property(e => e.SourceType).HasMaxLength(30);
+        builder.Property(e => e.BalanceAfter).HasPrecision(18, 2);
 
         // Indexes
         builder.HasIndex(e => e.AccountId)
             .HasDatabaseName("IX_PointTransactions_AccountId");
         builder.HasIndex(e => new { e.AccountId, e.CreatedAt })
             .HasDatabaseName("IX_PointTransactions_Account_CreatedAt");
+        builder.HasIndex(e => new { e.AccountId, e.OrderId, e.Type })
+            .HasDatabaseName("IX_PointTransactions_Account_Order_Type");
+        builder.HasIndex(e => new { e.SourceType, e.SourceId })
+            .HasDatabaseName("IX_PointTransactions_Source");
 
         // Many:1 PointTransaction → LoyaltyAccount
         builder.HasOne(e => e.Account)

@@ -12,7 +12,7 @@ public class LoyaltyService(
     IUnitOfWork unitOfWork) : ILoyaltyService
 {
     private const decimal MaxRedeemPercent = 0.30m;
-    private const decimal PointValue = 10m;            // 1 point = 10 VND
+    private const decimal DefaultPointValue = 10m;     // fallback: 1 point = 10 VND
     private const decimal DefaultVndPerPoint = 1000m;  // fallback nếu chưa có config
 
     public async Task<LoyaltyAccount> GetOrCreateAccountAsync(Guid userId, CancellationToken ct)
@@ -51,7 +51,15 @@ public class LoyaltyService(
         await loyaltyRepository.AddTransactionAsync(transaction, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
-        return pointsToRedeem * PointValue;
+        return pointsToRedeem * await GetPointValueAsync(ct);
+    }
+
+    private async Task<decimal> GetPointValueAsync(CancellationToken ct)
+    {
+        var value = (decimal)await appSettingRepository.GetDoubleAsync(
+            "Loyalty:PointValueVnd", (double)DefaultPointValue, ct);
+
+        return value > 0 ? value : DefaultPointValue;
     }
 
     public async Task ReversePointsForOrderAsync(Guid userId, Guid orderId, CancellationToken ct)

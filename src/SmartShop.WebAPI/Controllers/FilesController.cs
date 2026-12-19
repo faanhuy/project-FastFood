@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SmartShop.Application.Common.Models;
 using SmartShop.Application.Features.Combos.Commands.UploadComboImage;
 using SmartShop.Application.Features.Delivery.Commands.UploadDeliveryProof;
+using SmartShop.Application.Features.Loyalty.Commands.UploadLoyaltyImage;
 using SmartShop.Application.Features.Products.Commands.UploadProductImage;
 using SmartShop.Application.Features.PopupBanners.Commands.UploadPopupImage;
 using SmartShop.Application.Features.Reviews.Commands.AddReviewImages;
@@ -62,6 +63,18 @@ public class FilesController(IMediator mediator) : ControllerBase
         var command = new UploadUserAvatarCommand(userId, file);
         var result = await mediator.Send(command, ct);
         return Ok(ApiResponse<UploadUserAvatarResult>.Ok(result));
+    }
+
+    // Ảnh cấu hình loyalty (banner vòng quay, ảnh quà, icon hạng thành viên).
+    [HttpPost("upload/loyalty-image")]
+    [Authorize(Roles = "Admin")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<UploadLoyaltyImageResult>>> UploadLoyaltyImage(
+        IFormFile file,
+        CancellationToken ct)
+    {
+        var result = await mediator.Send(new UploadLoyaltyImageCommand(file), ct);
+        return Ok(ApiResponse<UploadLoyaltyImageResult>.Ok(result));
     }
 
     // Tài xế chụp ảnh bằng chứng khi giao hàng; URL trả về được gửi kèm khi đổi trạng thái shipment.

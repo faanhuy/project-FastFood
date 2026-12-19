@@ -241,6 +241,10 @@ public class PlaceOrderCommandHandler(
             var coupon = await couponRepository.GetByCodeAsync(request.CouponCode, cancellationToken)
                 ?? throw new NotFoundException("Coupon", request.CouponCode);
 
+            // Voucher cá nhân chỉ chủ sở hữu được dùng.
+            if (!coupon.IsOwnedBy(request.UserId))
+                throw new ConflictException("error.order_coupon_not_owned", null);
+
             if (coupon.IsExpired())
                 throw new ConflictException("error.order_coupon_expired", new Dictionary<string, string> { ["code"] = request.CouponCode! });
 
@@ -254,7 +258,16 @@ public class PlaceOrderCommandHandler(
             if (alreadyUsed)
                 throw new ConflictException("error.order_coupon_already_used", new Dictionary<string, string> { ["code"] = request.CouponCode! });
 
-            order.ApplyCoupon(coupon.Code, coupon.CalculateDiscount(order.TotalAmount));
+            // Voucher gắn món ăn chỉ giảm trên MỘT sản phẩm đó, không nhân theo số lượng.
+            // Cùng sản phẩm có nhiều size thì lấy giá 1 đơn vị cao nhất để khách hưởng đúng giá trị.
+            var productUnitPrice = coupon.ProductId.HasValue
+                ? order.Items.Where(i => i.ProductId == coupon.ProductId)
+                    .Select(i => i.UnitPrice)
+                    .DefaultIfEmpty(0m)
+                    .Max()
+                : 0m;
+
+            order.ApplyCoupon(coupon.Code, coupon.CalculateDiscountForProduct(order.TotalAmount, productUnitPrice));
             coupon.Use();
 
             var couponUsage = CouponUsage.Create(request.UserId, order.Id, coupon.Id);

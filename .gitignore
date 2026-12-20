@@ -405,6 +405,14 @@ src/SmartShop.Gateway/scripts/
 tools/backup-drive.ps1  
 start-all.ps1
 
-# Runtime-uploaded images in dev (delivery proof = PII, popup = admin upload)
+# Runtime-uploaded images in dev (avatar, product/combo photo, loyalty, popup, delivery proof...)
+# Chỉ bỏ qua ảnh raster do app upload; ảnh seed .svg đã commit vẫn được theo dõi.
+smartshop-frontend/public/images/*/*.jpg
+smartshop-frontend/public/images/*/*.jpeg
+smartshop-frontend/public/images/*/*.png
+smartshop-frontend/public/images/*/*.webp
+smartshop-frontend/public/images/*/*.gif
+# File upload không phải ảnh (vd CSV import) và ảnh bằng chứng giao hàng (PII)
+smartshop-frontend/public/images/imports/
 smartshop-frontend/public/images/delivery-proofs/
 smartshop-frontend/public/images/popups/

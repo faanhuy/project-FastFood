@@ -1,23 +1,34 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/logo-fastfood.png" />
+    <link rel="apple-touch-icon" href="/logo-fastfood.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SmartShop</title>
     <meta
       name="description"
-      content="SmartShop — đặt đồ ăn, combo và đồ dùng hằng ngày từ chi nhánh gần bạn, giao tận nơi."
+      content="SmartShop â€” Ä‘áº·t Ä‘á»“ Äƒn, combo vÃ  Ä‘á»“ dÃ¹ng háº±ng ngÃ y tá»« chi nhÃ¡nh gáº§n báº¡n, giao táº­n nÆ¡i."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="SmartShop" />
     <meta
       property="og:description"
-      content="Đặt đồ ăn, combo và đồ dùng hằng ngày từ chi nhánh gần bạn, giao tận nơi."
+      content="Äáº·t Ä‘á»“ Äƒn, combo vÃ  Ä‘á»“ dÃ¹ng háº±ng ngÃ y tá»« chi nhÃ¡nh gáº§n báº¡n, giao táº­n nÆ¡i."
     />
     <meta name="twitter:card" content="summary" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#e11d48" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('smartshop-theme');
+          var dark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -29,3 +40,5 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
+
+

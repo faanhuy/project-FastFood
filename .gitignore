@@ -376,6 +376,19 @@ AGENTS.md
 .github/copilot-instructions.md
 .copilot/
 
+# Gemini CLI (local only - not for public repo)
+GEMINI.md
+.gemini/
+
+# OpenCode (local only - not for public repo)
+.opencode/
+
+# Cursor (local only - not for public repo)
+.cursor/
+
+# Shared agent configs (local only - not for public repo)
+.agents/
+
 # Internal documentation (local only — not for public repo)
 docs/
 
@@ -444,3 +457,17 @@ smartshop-frontend/public/images/**/*.svg
 **/Seeding/inventory-seed.json
 **/Seeding/*.seed.json
 **/Seeding/*-seed.json
+# Agent-generated local files/folders
+.freepi/
+smartshop-frontend/artifacts/
+freepi-session-*.html
+
+# Agent/temp local scratch
+_tmp_*
+**/_tmp_*
+coverage/
+opencode.json
+*.local.sql
+
+# Runtime uploads (local dev)
+src/SmartShop.WebAPI/wwwroot/uploads/

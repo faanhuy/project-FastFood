@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local hero background images
+public/images/hero-bg.png
+public/images/hero-bg-1.png
+public/images/hero-bg-2.png
+

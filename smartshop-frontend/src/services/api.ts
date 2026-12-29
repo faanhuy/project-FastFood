@@ -1,8 +1,7 @@
 import axios from 'axios';
+import { API_BASE_URL } from '../config/apiBaseUrl';
 import { useAuthStore } from '../store/authStore';
 import type { ApiResponse, AuthResponse } from '../types/auth';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'https://localhost:7046/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

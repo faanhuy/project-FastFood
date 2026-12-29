@@ -1,0 +1,38 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/deliveries/:path*",
+      "destination": "https://smartshop-delivery.onrender.com/api/deliveries/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://smartshop-core.onrender.com/api/:path*"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "https://smartshop-core.onrender.com/images/:path*"
+    },
+    {
+      "source": "/hubs/:path*",
+      "destination": "https://smartshop-core.onrender.com/hubs/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/:path*",
+      "headers": [
+        { "key": "CDN-Cache-Control", "value": "no-store" },
+        { "key": "x-vercel-enable-rewrite-caching", "value": "0" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ]
+}

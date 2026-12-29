@@ -416,3 +416,31 @@ smartshop-frontend/public/images/*/*.gif
 smartshop-frontend/public/images/imports/
 smartshop-frontend/public/images/delivery-proofs/
 smartshop-frontend/public/images/popups/
+# Bản sao ảnh upload do WebAPI phục vụ trực tiếp (wwwroot/images) khi deploy qua tunnel
+src/SmartShop.WebAPI/wwwroot/images/*/*.jpg
+src/SmartShop.WebAPI/wwwroot/images/*/*.jpeg
+src/SmartShop.WebAPI/wwwroot/images/*/*.png
+src/SmartShop.WebAPI/wwwroot/images/*/*.webp
+src/SmartShop.WebAPI/wwwroot/images/*/*.gif
+src/SmartShop.WebAPI/wwwroot/images/imports/
+src/SmartShop.WebAPI/wwwroot/images/delivery-proofs/
+src/SmartShop.WebAPI/wwwroot/images/popups/
+
+# Upload hình ảnh runtime - bỏ qua tất cả ảnh được tạo bởi app (không phải seed .svg)
+src/SmartShop.WebAPI/wwwroot/images/**/*.jpg
+src/SmartShop.WebAPI/wwwroot/images/**/*.jpeg
+src/SmartShop.WebAPI/wwwroot/images/**/*.png
+src/SmartShop.WebAPI/wwwroot/images/**/*.webp
+src/SmartShop.WebAPI/wwwroot/images/**/*.gif
+src/SmartShop.WebAPI/wwwroot/images/**/*.svg
+smartshop-frontend/public/images/**/*.jpg
+smartshop-frontend/public/images/**/*.jpeg
+smartshop-frontend/public/images/**/*.png
+smartshop-frontend/public/images/**/*.webp
+smartshop-frontend/public/images/**/*.gif
+smartshop-frontend/public/images/**/*.svg
+
+# Seed data - bỏ qua các file seed JSON (dữ liệu seed chỉ dùng local/dev)
+**/Seeding/inventory-seed.json
+**/Seeding/*.seed.json
+**/Seeding/*-seed.json

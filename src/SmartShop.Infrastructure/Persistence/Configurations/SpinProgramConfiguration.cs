@@ -49,7 +49,7 @@ public class SpinTicketLotConfiguration : IEntityTypeConfiguration<SpinTicketLot
 
         // Truy vấn vé còn dùng: lọc theo user + chương trình, còn số lượng, hạn gần nhất.
         builder.HasIndex(x => new { x.UserId, x.ProgramId, x.ExpiresAt })
-            .HasFilter("[Remaining] > 0");
+            .HasFilter("\"Remaining\" > 0");
         builder.Property(x => x.RowVersion).IsRowVersion();
 
         builder.HasOne<User>()

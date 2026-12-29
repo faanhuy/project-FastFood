@@ -12,6 +12,7 @@ public class ClaimShipmentCommandHandler(
     IShipmentRepository shipmentRepository,
     ICourierRepository courierRepository,
     ShipmentAssignmentService assignmentService,
+    ICoreShipmentStatusSyncService coreShipmentStatusSyncService,
     IUnitOfWork unitOfWork)
     : IRequestHandler<ClaimShipmentCommand, ShipmentDto>
 {
@@ -30,7 +31,7 @@ public class ClaimShipmentCommandHandler(
         if (shipment.CreatedAt <= DateTime.UtcNow.AddMinutes(-request.SlaMinutes))
             throw new ConflictException("error.delivery_shipment_expired", null);
 
-        await assignmentService.AssignAsync(
+        var statusChangedEvent = await assignmentService.AssignAsync(
             shipment, courier, courier.Name, notifyCourier: false, ct);
 
         try
@@ -41,6 +42,8 @@ public class ClaimShipmentCommandHandler(
         {
             throw new ConflictException("error.delivery_shipment_taken", null);
         }
+
+        await coreShipmentStatusSyncService.SyncAsync(statusChangedEvent, ct);
 
         return ShipmentDtoMapper.ToDto(shipment);
     }

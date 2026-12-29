@@ -14,8 +14,7 @@ public class ProductEmbeddingConfiguration : IEntityTypeConfiguration<ProductEmb
             .IsRequired();
 
         builder.Property(e => e.EmbeddingJson)
-            .IsRequired()
-            .HasColumnType("nvarchar(max)");
+            .IsRequired();
 
         builder.Property(e => e.GeneratedAt)
             .IsRequired();

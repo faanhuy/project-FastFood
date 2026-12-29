@@ -28,8 +28,8 @@ public class DeleteNotificationCommandHandlerTests
     private DeleteNotificationCommandHandler CreateHandler() =>
         new(_notificationRepo.Object, _uow.Object, _currentUser.Object);
 
-    private static Notification CreateNotification(Guid userId) =>
-        Notification.Create(userId, "Thong bao", "Noi dung thong bao");
+    private static SmartShop.Domain.Entities.Notification CreateNotification(Guid userId) =>
+        SmartShop.Domain.Entities.Notification.Create(userId, "Thong bao", "Noi dung thong bao");
 
     // ---------------------------------------------------------------
     // Delete single notification
@@ -71,7 +71,7 @@ public class DeleteNotificationCommandHandlerTests
     {
         var notificationId = Guid.NewGuid();
         _notificationRepo.Setup(r => r.GetByIdAsync(notificationId, default))
-                         .ReturnsAsync((Notification?)null);
+                         .ReturnsAsync((SmartShop.Domain.Entities.Notification?)null);
 
         var act = () => CreateHandler().Handle(new DeleteNotificationCommand(notificationId), default);
 
@@ -106,7 +106,7 @@ public class DeleteNotificationCommandHandlerTests
         var act = () => CreateHandler().Handle(new DeleteNotificationCommand(notificationId), default);
 
         await act.Should().ThrowAsync<UnauthorizedException>();
-        _notificationRepo.Verify(r => r.DeleteAsync(It.IsAny<Notification>(), default), Times.Never);
+        _notificationRepo.Verify(r => r.DeleteAsync(It.IsAny<SmartShop.Domain.Entities.Notification>(), default), Times.Never);
         _uow.Verify(u => u.SaveChangesAsync(default), Times.Never);
     }
 
@@ -129,6 +129,6 @@ public class DeleteNotificationCommandHandlerTests
     {
         await CreateHandler().Handle(new DeleteNotificationCommand(null), default);
 
-        _notificationRepo.Verify(r => r.DeleteAsync(It.IsAny<Notification>(), default), Times.Never);
+        _notificationRepo.Verify(r => r.DeleteAsync(It.IsAny<SmartShop.Domain.Entities.Notification>(), default), Times.Never);
     }
 }

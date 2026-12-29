@@ -54,10 +54,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("CourierOrAdmin", p => p.RequireRole("Courier", "Admin"));
 });
 
+// Handler dùng chung cho Kafka consumer và HTTP internal endpoint (fallback khi Kafka tắt).
+builder.Services.AddScoped<OrderReadyForDeliveryEventHandler>();
+
 // Chỉ nghe Kafka khi có cấu hình broker — không có thì service vẫn chạy độc lập (HTTP) như bình thường.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Kafka:BootstrapServers"]))
 {
-    builder.Services.AddScoped<OrderReadyForDeliveryEventHandler>();
     builder.Services.AddHostedService<OrderReadyForDeliveryConsumer>();
 
     // Outbox publisher cần producer Kafka để đẩy ShipmentStatusChanged ngược về Core/Notification.
@@ -93,5 +95,6 @@ app.MapCourierEndpoints();
 app.MapShipmentEndpoints();
 app.MapCodEndpoints();
 app.MapNotificationEndpoints();
+app.MapOrderReadyForDeliveryEndpoints();
 
 app.Run();

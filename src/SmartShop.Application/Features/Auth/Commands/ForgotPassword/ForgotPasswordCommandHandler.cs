@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Interfaces;
@@ -9,7 +10,8 @@ public class ForgotPasswordCommandHandler(
     IUserRepository userRepository,
     IPasswordHasher passwordHasher,
     IEmailService emailService,
-    IUnitOfWork unitOfWork
+    IUnitOfWork unitOfWork,
+    ILogger<ForgotPasswordCommandHandler> logger
 ) : IRequestHandler<ForgotPasswordCommand>
 {
     public async Task Handle(ForgotPasswordCommand request, CancellationToken cancellationToken)
@@ -22,14 +24,26 @@ public class ForgotPasswordCommandHandler(
             return;
 
         var tempPassword = GenerateTempPassword();
+
+        // Gửi mật khẩu tạm trước, chỉ đổi mật khẩu khi email gửi thành công
+        // (nếu gửi lỗi, giữ nguyên mật khẩu hiện tại để không khóa tài khoản).
+        try
+        {
+            await emailService.SendPasswordResetAsync(
+                user.Email,
+                $"{user.FirstName} {user.LastName}",
+                tempPassword);
+        }
+        catch (Exception ex)
+        {
+            // Không chặn response nếu email provider lỗi (đã đổi password chưa thì thì user mất mật khẩu cũ).
+            logger.LogError(ex, "Không gửi được mật khẩu tạm cho {Email}; giữ nguyên mật khẩu hiện tại", user.Email);
+            return;
+        }
+
         var hash = passwordHasher.Hash(tempPassword);
         user.UpdatePassword(hash);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        await emailService.SendPasswordResetAsync(
-            user.Email,
-            $"{user.FirstName} {user.LastName}",
-            tempPassword);
     }
 
     private static string GenerateTempPassword()

@@ -6,8 +6,9 @@
  * - Nếu path là relative bắt đầu bằng / → prepend API host
  * - Nếu null/undefined → trả về ''
  */
-const API_BASE = (import.meta.env.VITE_API_URL ?? 'https://localhost:7046 /api')
-  .replace(/\/api$/, ''); // "http://localhost:5284"
+import { API_BASE_URL } from '../config/apiBaseUrl';
+
+const API_BASE = API_BASE_URL.replace(/\/api$/, ''); // "http://localhost:5284" (hoặc '' khi API_BASE_URL='/api' qua Vercel rewrite)
 
 export function getImageUrl(path?: string | null): string {
   if (!path) return '/images/products/default.svg';
@@ -24,7 +25,8 @@ export function getImageUrl(path?: string | null): string {
 
   if (normalizedPath.startsWith('/images/') || normalizedPath.startsWith('images/')) {
     const imagePath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-    return `${imagePath}`;
+    // Ảnh upload do backend phục vụ (wwwroot/images), không nằm trong dist trên Vercel.
+    return `${API_BASE}${imagePath}`;
   }
 
   const backendRelativePath = `/${normalizedPath.replace(/^\.?\/+/, '')}`;

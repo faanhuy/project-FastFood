@@ -14,8 +14,7 @@ public class OrderArchiveConfiguration : IEntityTypeConfiguration<OrderArchive>
             .IsRequired();
 
         builder.Property(e => e.SnapshotJson)
-            .IsRequired()
-            .HasColumnType("nvarchar(max)");
+            .IsRequired();
 
         builder.Property(e => e.ArchivedAt)
             .IsRequired();

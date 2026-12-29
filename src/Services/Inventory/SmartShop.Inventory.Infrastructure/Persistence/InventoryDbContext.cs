@@ -35,6 +35,10 @@ public class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : 
     {
         base.OnModelCreating(modelBuilder);
 
+        // Schema riêng để tránh xung đột __EFMigrationsHistory khi 4 service dùng chung 1 DB.
+        // Dùng chung schema public (migration hiện có không gắn schema).
+        // Tách history table theo service trong DI để tránh xung đột __EFMigrationsHistory.
+
         // Tự nhận mọi IEntityTypeConfiguration<T> trong assembly này
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
     }

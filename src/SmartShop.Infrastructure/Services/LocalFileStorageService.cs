@@ -41,7 +41,8 @@ public class LocalFileStorageService(
 
         if (config.RequireImageOptimization)
         {
-            await SaveOptimizedImageAsync(stream, filePath, config, ct);
+            var optimized = await OptimizeImageAsync(stream, config, ct);
+            await System.IO.File.WriteAllBytesAsync(filePath, optimized, ct);
         }
         else
         {
@@ -86,9 +87,9 @@ public class LocalFileStorageService(
         return string.IsNullOrWhiteSpace(value) ? FallbackUrlPrefix : value;
     }
 
-    private static async Task SaveOptimizedImageAsync(
+    /// <summary>Resize/nén ảnh theo cấu hình category; dùng chung cho Local và S3/R2 storage.</summary>
+    internal static async Task<byte[]> OptimizeImageAsync(
         Stream source,
-        string filePath,
         UploadCategoryConfig config,
         CancellationToken ct)
     {
@@ -113,8 +114,7 @@ public class LocalFileStorageService(
         using var image = SKImage.FromBitmap(output);
         using var data = image.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
 
-        await using var fileStream = System.IO.File.Create(filePath);
-        await fileStream.WriteAsync(data.ToArray().AsMemory(), ct);
+        return data.ToArray();
     }
 
     // Tái hiện hành vi resize của thư viện ảnh trước:

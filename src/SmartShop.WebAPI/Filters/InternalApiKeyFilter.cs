@@ -10,7 +10,11 @@ public class InternalApiKeyFilter(IConfiguration configuration) : IEndpointFilte
     public async ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var expectedKey = configuration["Internal:NotifyApiKey"];
+        // Internal:ApiKey là key chung cho service-to-service; giữ NotifyApiKey để tương thích ngược.
+        var expectedKey = configuration["Internal:ApiKey"];
+        if (string.IsNullOrEmpty(expectedKey))
+            expectedKey = configuration["Internal:NotifyApiKey"];
+
         if (string.IsNullOrEmpty(expectedKey))
             return Results.Problem("Internal API key is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 

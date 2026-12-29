@@ -24,9 +24,9 @@ public class GetNotificationsQueryHandlerTests
     private GetNotificationsQueryHandler CreateHandler() =>
         new(_notificationRepo.Object, _currentUser.Object);
 
-    private static Notification CreateNotification(Guid userId, bool isRead = false)
+    private static SmartShop.Domain.Entities.Notification CreateNotification(Guid userId, bool isRead = false)
     {
-        var notification = Notification.Create(userId, "Thong bao test", "Noi dung test");
+        var notification = SmartShop.Domain.Entities.Notification.Create(userId, "Thong bao test", "Noi dung test");
         if (isRead) notification.MarkAsRead();
         return notification;
     }
@@ -35,7 +35,7 @@ public class GetNotificationsQueryHandlerTests
     public async Task Handle_NoNotifications_ReturnsEmptyList()
     {
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification>());
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification>());
 
         var result = await CreateHandler().Handle(new GetNotificationsQuery(), default);
 
@@ -52,7 +52,7 @@ public class GetNotificationsQueryHandlerTests
         var n2 = CreateNotification(UserId, isRead: true);
 
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification> { n1, n2 });
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification> { n1, n2 });
 
         var result = await CreateHandler().Handle(new GetNotificationsQuery(), default);
 
@@ -63,11 +63,11 @@ public class GetNotificationsQueryHandlerTests
     public async Task Handle_WithNotifications_MapsDtoFieldsCorrectly()
     {
         var orderId = Guid.NewGuid();
-        var notificationWithOrder = Notification.Create(
+        var notificationWithOrder = SmartShop.Domain.Entities.Notification.Create(
             UserId, "notification.orderStatusChangedTitle", "notification.orderStatusChangedBody", orderId: orderId);
 
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification> { notificationWithOrder });
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification> { notificationWithOrder });
 
         var result = await CreateHandler().Handle(new GetNotificationsQuery(), default);
 
@@ -85,7 +85,7 @@ public class GetNotificationsQueryHandlerTests
         var readNotification = CreateNotification(UserId, isRead: true);
 
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification> { unreadNotification, readNotification });
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification> { unreadNotification, readNotification });
 
         var result = await CreateHandler().Handle(new GetNotificationsQuery(), default);
 
@@ -97,7 +97,7 @@ public class GetNotificationsQueryHandlerTests
     public async Task Handle_CallsRepositoryWithCurrentUserId()
     {
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification>());
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification>());
 
         await CreateHandler().Handle(new GetNotificationsQuery(), default);
 

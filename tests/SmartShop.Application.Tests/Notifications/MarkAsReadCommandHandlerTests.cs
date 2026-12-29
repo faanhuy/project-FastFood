@@ -28,9 +28,9 @@ public class MarkAsReadCommandHandlerTests
     private MarkAsReadCommandHandler CreateHandler() =>
         new(_notificationRepo.Object, _uow.Object, _currentUser.Object);
 
-    private static Notification CreateNotification(Guid userId, bool isRead = false)
+    private static SmartShop.Domain.Entities.Notification CreateNotification(Guid userId, bool isRead = false)
     {
-        var notification = Notification.Create(userId, "Thong bao", "Noi dung thong bao");
+        var notification = SmartShop.Domain.Entities.Notification.Create(userId, "Thong bao", "Noi dung thong bao");
         if (isRead) notification.MarkAsRead();
         return notification;
     }
@@ -75,7 +75,7 @@ public class MarkAsReadCommandHandlerTests
     {
         var notificationId = Guid.NewGuid();
         _notificationRepo.Setup(r => r.GetByIdAsync(notificationId, default))
-                         .ReturnsAsync((Notification?)null);
+                         .ReturnsAsync((SmartShop.Domain.Entities.Notification?)null);
 
         var act = () => CreateHandler().Handle(new MarkAsReadCommand(notificationId), default);
 
@@ -125,7 +125,7 @@ public class MarkAsReadCommandHandlerTests
         var alreadyRead = CreateNotification(UserId, isRead: true);
 
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification> { unread1, unread2, alreadyRead });
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification> { unread1, unread2, alreadyRead });
 
         await CreateHandler().Handle(new MarkAsReadCommand(null), default);
 
@@ -139,7 +139,7 @@ public class MarkAsReadCommandHandlerTests
     public async Task Handle_NullNotificationId_EmptyList_StillSaves()
     {
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification>());
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification>());
 
         var result = await CreateHandler().Handle(new MarkAsReadCommand(null), default);
 
@@ -154,7 +154,7 @@ public class MarkAsReadCommandHandlerTests
         var read2 = CreateNotification(UserId, isRead: true);
 
         _notificationRepo.Setup(r => r.GetByUserIdAsync(UserId, default))
-                         .ReturnsAsync(new List<Notification> { read1, read2 });
+                         .ReturnsAsync(new List<SmartShop.Domain.Entities.Notification> { read1, read2 });
 
         await CreateHandler().Handle(new MarkAsReadCommand(null), default);
 

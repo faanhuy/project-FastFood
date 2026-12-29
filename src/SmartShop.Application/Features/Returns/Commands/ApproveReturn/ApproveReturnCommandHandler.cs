@@ -18,6 +18,7 @@ public class ApproveReturnCommandHandler(
     IStoreInventoryRepository storeInventoryRepository,
     IStoreSizeInventoryRepository storeSizeInventoryRepository,
     IStoreStockSyncEmitter stockSyncEmitter,
+    IInventoryStockSyncService stockSyncPublisher,
     INotificationRepository notificationRepository,
     IUserRepository userRepository,
     INotificationHubService hubService,
@@ -64,6 +65,8 @@ public class ApproveReturnCommandHandler(
         await notificationRepository.AddAsync(notification, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await stockSyncPublisher.SyncAsync(restoredStock, cancellationToken);
 
         // Publish event to send email
         var user = await userRepository.GetByIdAsync(returnRequest.UserId, cancellationToken);

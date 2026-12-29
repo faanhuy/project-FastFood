@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using SmartShop.Notification.Application.Common.Interfaces;
 using SmartShop.Notification.Domain.Interfaces;
 using SmartShop.Notification.Infrastructure.BackgroundServices;
@@ -19,11 +20,20 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("NotificationDb")
             ?? throw new InvalidOperationException("Missing connection string 'ConnectionStrings:NotificationDb'.");
 
-        services.AddDbContext<NotificationDbContext>(options => options.UseSqlServer(connectionString));
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+        {
+            // Giới hạn pool size để không vượt quá 15 kết nối đồng thời của Supabase Free pooler.
+            MaxPoolSize = 3
+        };
+
+        services.AddDbContext<NotificationDbContext>(options =>
+            options.UseNpgsql(csb.ConnectionString, npgsql =>
+                npgsql.MigrationsHistoryTable("__EFMigrationsHistory_notification")));
 
         services.AddScoped<INotificationRecordRepository, NotificationRecordRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
-        services.AddScoped<IEmailService, SmtpEmailService>();
+        services.AddHttpClient("Email");
+        services.AddScoped<IEmailService, EmailService>();
 
         var coreBaseUrl = configuration["Internal:CoreBaseUrl"]
             ?? throw new InvalidOperationException("Missing configuration 'Internal:CoreBaseUrl'.");

@@ -10,6 +10,7 @@ public class BulkAssignShipmentsCommandHandler(
     IShipmentRepository shipmentRepository,
     ICourierRepository courierRepository,
     ShipmentAssignmentService assignmentService,
+    ICoreShipmentStatusSyncService coreShipmentStatusSyncService,
     IUnitOfWork unitOfWork)
     : IRequestHandler<BulkAssignShipmentsCommand, BulkAssignResultDto>
 {
@@ -25,6 +26,7 @@ public class BulkAssignShipmentsCommandHandler(
 
         var succeeded = 0;
         var errors = new List<BulkAssignErrorDto>();
+        var statusChangedEvents = new List<SmartShop.Contracts.Events.ShipmentStatusChangedIntegrationEvent>();
 
         foreach (var id in ids)
         {
@@ -37,8 +39,9 @@ public class BulkAssignShipmentsCommandHandler(
 
             try
             {
-                await assignmentService.AssignAsync(
+                var evt = await assignmentService.AssignAsync(
                     shipment, courier, "admin", notifyCourier: true, ct);
+                statusChangedEvents.Add(evt);
                 succeeded++;
             }
             catch (ConflictException ex)
@@ -52,7 +55,11 @@ public class BulkAssignShipmentsCommandHandler(
         }
 
         if (succeeded > 0)
+        {
             await unitOfWork.SaveChangesAsync(ct);
+            foreach (var evt in statusChangedEvents)
+                await coreShipmentStatusSyncService.SyncAsync(evt, ct);
+        }
 
         return new BulkAssignResultDto(succeeded, errors.Count, errors);
     }

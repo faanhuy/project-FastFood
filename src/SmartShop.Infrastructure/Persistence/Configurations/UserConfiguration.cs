@@ -44,6 +44,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex(e => e.GoogleId)
             .IsUnique()
-            .HasFilter("[GoogleId] IS NOT NULL");
+            .HasFilter("\"GoogleId\" IS NOT NULL");
     }
 }

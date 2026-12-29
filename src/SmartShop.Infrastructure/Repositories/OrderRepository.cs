@@ -110,10 +110,10 @@ public class OrderRepository(ApplicationDbContext context) : IOrderRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
+            var searchLower = search.ToLower();
             query = query.Where(o =>
-                EF.Functions.Like(EF.Functions.Collate(o.Id.ToString(), "Latin1_General_CI_AI"), pattern) ||
-                EF.Functions.Like(EF.Functions.Collate(o.User!.Email, "Latin1_General_CI_AI"), pattern));
+                o.Id.ToString().ToLower().Contains(searchLower) ||
+                (o.User != null && o.User.Email.ToLower().Contains(searchLower)));
         }
 
         if (createdAfter.HasValue)

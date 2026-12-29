@@ -15,6 +15,7 @@ public class CompleteStockReceiptCommandHandler(
     IStoreInventoryRepository storeInventoryRepo,
     IProductSizeRepository productSizeRepo,
     IStoreStockSyncEmitter stockSyncEmitter,
+    IInventoryStockSyncService stockSyncPublisher,
     IUnitOfWork uow)
     : IRequestHandler<CompleteStockReceiptCommand, ApiResponse<StockReceiptDto>>
 {
@@ -81,6 +82,9 @@ public class CompleteStockReceiptCommandHandler(
         receipt.Complete();
         receiptRepo.Update(receipt);
         await uow.SaveChangesAsync(ct);
+
+        // HTTP sync trực tiếp đến Inventory khi Kafka tắt (cloud free).
+        await stockSyncPublisher.SyncAsync(syncLines, ct);
 
         return ApiResponse<StockReceiptDto>.Ok(StockReceiptDto.From(receipt));
     }

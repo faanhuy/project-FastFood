@@ -29,7 +29,7 @@ public class ConvertPointsToSpinTicketsCommandHandler(
 
         var now = VietnamTime.Now;
         var today = DateOnly.FromDateTime(now);
-        var dayStart = today.ToDateTime(TimeOnly.MinValue);
+        var dayStart = DateTime.SpecifyKind(today.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
         var dayEnd = dayStart.AddDays(1);
 
         var program = await programRepository.GetSpinProgramByIdAsync(request.ProgramId, ct);

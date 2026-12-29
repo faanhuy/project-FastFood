@@ -11,6 +11,7 @@ public class AssignShipmentCommandHandler(
     IShipmentRepository shipmentRepository,
     ICourierRepository courierRepository,
     ShipmentAssignmentService assignmentService,
+    ICoreShipmentStatusSyncService coreShipmentStatusSyncService,
     IUnitOfWork unitOfWork)
     : IRequestHandler<AssignShipmentCommand, ShipmentDto>
 {
@@ -22,8 +23,9 @@ public class AssignShipmentCommandHandler(
         var courier = await courierRepository.GetByIdAsync(request.CourierId, ct)
             ?? throw new NotFoundException("Courier", request.CourierId);
 
-        await assignmentService.AssignAsync(shipment, courier, "admin", notifyCourier: true, ct);
+        var statusChangedEvent = await assignmentService.AssignAsync(shipment, courier, "admin", notifyCourier: true, ct);
         await unitOfWork.SaveChangesAsync(ct);
+        await coreShipmentStatusSyncService.SyncAsync(statusChangedEvent, ct);
 
         return ShipmentDtoMapper.ToDto(shipment);
     }

@@ -1,5 +1,5 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SmartShop.Notification.Application.Common.Interfaces;
 using SmartShop.Notification.Domain.Common.Exceptions;
 using SmartShop.Notification.Domain.Entities;
@@ -27,6 +27,7 @@ public class UnitOfWork(NotificationDbContext context) : IUnitOfWork
         }
     }
 
+    // PostgreSQL unique_violation (tương đương SQL Server 2601/2627)
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
-        ex.InnerException is SqlException { Number: 2601 or 2627 };
+        ex.InnerException is PostgresException { SqlState: "23505" };
 }

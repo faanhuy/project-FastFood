@@ -14,6 +14,7 @@ public class SetStoreSizeInventoryCommandHandler(
     IStoreSizeInventoryRepository storeSizeInventoryRepository,
     IStoreInventoryRepository storeInventoryRepository,
     IStoreStockSyncEmitter stockSyncEmitter,
+    IInventoryStockSyncService stockSyncPublisher,
     IUnitOfWork unitOfWork)
     : IRequestHandler<SetStoreSizeInventoryCommand, ApiResponse<bool>>
 {
@@ -62,6 +63,8 @@ public class SetStoreSizeInventoryCommandHandler(
         await stockSyncEmitter.EmitAsync(syncLines, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await stockSyncPublisher.SyncAsync(syncLines, cancellationToken);
 
         return ApiResponse<bool>.Ok(true);
     }

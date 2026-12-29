@@ -21,8 +21,9 @@ public class BulkUpdateOrdersCommandHandler(
     IUserRepository userRepository,
     IUnitOfWork unitOfWork,
     IMediator mediator,
-    ILogger<BulkUpdateOrdersCommandHandler> logger
-) : IRequestHandler<BulkUpdateOrdersCommand, BulkActionResult>
+    ILogger<BulkUpdateOrdersCommandHandler> logger,
+    IOrderNotifyService orderNotifyService)
+    : IRequestHandler<BulkUpdateOrdersCommand, BulkActionResult>
 {
     public async Task<BulkActionResult> Handle(BulkUpdateOrdersCommand request, CancellationToken cancellationToken)
     {
@@ -99,6 +100,21 @@ public class BulkUpdateOrdersCommandHandler(
                     user?.Email ?? string.Empty,
                     user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim(),
                     newStatus.ToString()), cancellationToken);
+
+                // HTTP notify trực tiếp đến Notification khi Kafka tắt (cloud free) — chỉ khi hủy đơn.
+                if (newStatus == OrderStatus.Cancelled)
+                {
+                    await orderNotifyService.NotifyAsync(
+                        userId: order.UserId,
+                        eventType: nameof(OrderCancelledIntegrationEvent),
+                        titleKey: "notification.orderCancelledTitle",
+                        messageKey: "notification.orderCancelledBody",
+                        paramsJson: null,
+                        orderId: order.Id,
+                        userEmail: user?.Email,
+                        userName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+                        ct: cancellationToken);
+                }
             }
             catch (Exception ex)
             {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../config/apiBaseUrl';
 import { useLanguageStore } from '../store/useLanguageStore';
 import '../pages/LoginPage.css';
 
@@ -40,10 +41,9 @@ function BrandPanel() {
   const [particles, setParticles] = useState<ImageParticle[]>([]);
 
   useEffect(() => {
-    const BASE = import.meta.env.VITE_API_URL ?? 'https://localhost:7046/api';
     Promise.allSettled([
-      fetch(`${BASE}/products?page=1&pageSize=30`).then((r) => r.json()),
-      fetch(`${BASE}/combos?page=1&pageSize=20`).then((r) => r.json()),
+      fetch(`${API_BASE_URL}/products?page=1&pageSize=30`).then((r) => r.json()),
+      fetch(`${API_BASE_URL}/combos?page=1&pageSize=20`).then((r) => r.json()),
     ]).then(([prodResult, comboResult]) => {
       const images: { imageUrl: string; label: string }[] = [];
       if (prodResult.status === 'fulfilled') {

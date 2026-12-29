@@ -25,6 +25,7 @@ public class UpdateShipmentStatusCommandHandlerTests
     private readonly Mock<IOutboxRepository> _outbox = new();
     private readonly Mock<IShipmentEventRepository> _events = new();
     private readonly Mock<ICourierRepository> _couriers = new();
+    private readonly Mock<ICoreShipmentStatusSyncService> _coreSync = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
 
     private readonly List<ShipmentEvent> _recordedEvents = new();
@@ -58,6 +59,7 @@ public class UpdateShipmentStatusCommandHandlerTests
         _events.Object,
         _couriers.Object,
         new ShipmentStatusChangeRecorder(_events.Object, _outbox.Object),
+        _coreSync.Object,
         _unitOfWork.Object);
 
     private static Shipment CreateShipment(decimal codExpected = 150_000m) => Shipment.Create(

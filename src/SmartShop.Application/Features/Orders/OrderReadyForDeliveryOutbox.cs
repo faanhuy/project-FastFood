@@ -11,7 +11,7 @@ namespace SmartShop.Application.Features.Orders;
 /// </summary>
 internal static class OrderReadyForDeliveryOutbox
 {
-    internal static async Task EnqueueAsync(
+    internal static async Task<OrderReadyForDeliveryIntegrationEvent> EnqueueAsync(
         IOutboxRepository outboxRepository,
         Order order,
         Guid storeId,
@@ -44,5 +44,7 @@ internal static class OrderReadyForDeliveryOutbox
                 JsonSerializer.Serialize(readyForDeliveryEvent),
                 DateTime.UtcNow),
             ct);
+
+        return readyForDeliveryEvent;
     }
 }

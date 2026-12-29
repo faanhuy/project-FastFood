@@ -32,6 +32,10 @@ public class NotificationDbContext(DbContextOptions<NotificationDbContext> optio
     {
         base.OnModelCreating(modelBuilder);
 
+        // Schema riêng để tránh trùng tên bảng khi dùng chung DB với Core, Inventory, Delivery.
+        // Dùng chung schema public (migration hiện có không gắn schema).
+        // Tách history table theo service trong DI để tránh xung đột __EFMigrationsHistory.
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(NotificationDbContext).Assembly);
     }
 }

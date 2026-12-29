@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/deliveries/(.*)",
+      "destination": "https://smartshop-delivery.onrender.com/api/deliveries/$1"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "https://smartshop-core.onrender.com/api/$1"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

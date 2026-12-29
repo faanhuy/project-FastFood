@@ -1,0 +1,207 @@
+# Render Free blueprint — SmartShop (phương án C: API + DB cloud free)
+# Database: Neon / Supabase Free PostgreSQL (tạo ở ngoài Render).
+# Upload: Cloudflare R2 Free (10GB), set FileStorage:Provider=R2 ở môi trường Render.
+# Frontend: Vercel Free (smartshop-faanhuy.vercel.app), rewrite /api,/images,/hubs về smartshop-core.
+services:
+  - type: web
+    name: smartshop-core
+    runtime: docker
+    plan: free
+    dockerfilePath: src/SmartShop.WebAPI/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Tạo admin mặc định + seed catalog/địa lý/localization lần đầu lên DB Postgres trống
+      - key: Seed__Enabled
+        value: "true"
+      # Npgsql connection string từ Neon/Supabase (SSL Mode=Require)
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: SmartShop
+      - key: Jwt__Audience
+        value: SmartShopClients
+      - key: Jwt__ExpiresInMinutes
+        value: "60"
+      # 1 instance Free → tắt Redis (InMemory cache + lock), không đăng ký Redis health check
+      - key: Cache__Enabled
+        value: "false"
+      # Không có Kafka trên stack free → tắt outbox publisher/consumer (tránh retry localhost:9092)
+      - key: Kafka__BootstrapServers
+        value: ""
+      - key: Cors__AllowedOrigins
+        value: https://smartshop-faanhuy.vercel.app,https://smartshop-driver.vercel.app
+      # Cookie first-party nhờ Vercel rewrite /api → cùng origin trên trình duyệt
+      - key: Auth__RefreshCookieSameSite
+        value: Lax
+      - key: Auth__RefreshCookieSecure
+        value: "true"
+      - key: Grpc__InventoryServiceUrl
+        value: https://smartshop-inventory.onrender.com
+      # Render proxy không chuyển gRPC → dùng REST bridge tới Inventory (/api/internal/stock/*)
+      - key: Grpc__InventoryTransport
+        value: Http
+      - key: Grpc__InventoryTimeoutSeconds
+        value: "60"
+      - key: Internal__ApiKey
+        sync: false
+      - key: VNPay__PayUrl
+        value: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+      - key: VNPay__ReturnUrl
+        value: https://smartshop-faanhuy.vercel.app/api/payments/vnpay/callback
+      - key: VNPay__FrontendResultUrl
+        value: https://smartshop-faanhuy.vercel.app/payment/result
+      - key: VNPay__TmnCode
+        sync: false
+      - key: VNPay__HashSecret
+        sync: false
+      - key: Groq__ApiKey
+        sync: false
+      - key: Email__Enabled
+        value: "true"
+      # Render Free chặn outbound SMTP 25/465/587 → gửi qua HTTP API (HTTPS 443, $0).
+      # Chọn Email__Provider = Brevo | Mailjet | Resend | Gmail (xem docs/features/common/deployment-vercel-free.md).
+      - key: Email__Provider
+        value: Gmail
+      - key: Email__ApiKey
+        sync: false
+      # Chỉ bắt buộc với Mailjet (HTTP Basic Auth: API Key + Secret Key)
+      - key: Email__SecretKey
+        sync: false
+      - key: Email__FromName
+        value: SmartShop
+      - key: Email__FromAddress
+        sync: false
+      # Gmail API (OAuth2 refresh token; Refresh token hết hạn sau 7 ngày trong Testing mode)
+      - key: Email__GmailClientId
+        sync: false
+      - key: Email__GmailClientSecret
+        sync: false
+      - key: Email__GmailRefreshToken
+        sync: false
+      # Cloudflare R2 (S3-compatible) — disk Render Free không bền vững
+      - key: FileStorage__Provider
+        value: R2
+      - key: R2__AccountId
+        sync: false
+      - key: R2__AccessKeyId
+        sync: false
+      - key: R2__SecretAccessKey
+        sync: false
+      - key: R2__Bucket
+        sync: false
+      - key: R2__PublicBaseUrl
+        sync: false
+      # URL của Notification Service để Core gọi trực tiếp khi Kafka tắt (cloud free)
+      - key: Notification__ServiceUrl
+        value: https://smartshop-notification.onrender.com
+      - key: Notification__TimeoutSeconds
+        value: "60"
+      - key: Delivery__ServiceUrl
+        value: https://smartshop-delivery.onrender.com
+      - key: Delivery__TimeoutSeconds
+        value: "60"
+
+  - type: web
+    name: smartshop-inventory
+    runtime: docker
+    plan: free
+    dockerfilePath: src/Services/Inventory/SmartShop.Inventory.API/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__InventoryDb
+        sync: false
+      - key: Seed__Enabled
+        value: "true"
+      # Chia sẻ cùng giá trị với Core để xác thực REST bridge (/api/internal/stock/*)
+      - key: Internal__ApiKey
+        sync: false
+
+  # ── Delivery Service (REST, HTTP/1.1) ─────────────────────────────────────────
+  - type: web
+    name: smartshop-delivery
+    runtime: docker
+    plan: free
+    dockerfilePath: src/Services/Delivery/SmartShop.Delivery.API/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Postgres cho Delivery (tạo trên Supabase/Neon, set trên Render)
+      - key: ConnectionStrings__DeliveryDb
+        sync: false
+      # Tắt Kafka trên stack free
+      - key: Kafka__BootstrapServers
+        value: ""
+      # Core URL để gọi ngược (nếu cần) và xác thực JWT
+      - key: Internal__CoreApiUrl
+        value: https://smartshop-core.onrender.com
+      # Khóa chia sẻ với Core để xác thực gọi nội bộ (/api/internal/*)
+      - key: Internal__ApiKey
+        sync: false
+      # JWT (phải khớp với Core để validate token)
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: SmartShop
+      - key: Jwt__Audience
+        value: SmartShopClients
+      # Tự migrate schema khi container mới lên
+      - key: Seed__Enabled
+        value: "true"
+
+  # ── Notification Service (REST, HTTP/1.1) ─────────────────────────────────────
+  - type: web
+    name: smartshop-notification
+    runtime: docker
+    plan: free
+    dockerfilePath: src/Services/Notification/SmartShop.Notification.API/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Postgres cho Notification (tạo trên Supabase/Neon, set trên Render)
+      - key: ConnectionStrings__NotificationDb
+        sync: false
+      # Tắt Kafka trên stack free
+      - key: Kafka__BootstrapServers
+        value: ""
+      # Core URL để gọi ngược (gửi realtime qua SignalR nếu có)
+      - key: Internal__CoreBaseUrl
+        value: https://smartshop-core.onrender.com
+      # Khóa chia sẻ với Core để xác thực gọi nội bộ (/api/internal/notify)
+      - key: Internal__ApiKey
+        sync: false
+      # Email (Gmail API như Core, hoặc SMTP qua HTTPS)
+      - key: Email__Enabled
+        value: "true"
+      - key: Email__Provider
+        value: Gmail
+      - key: Email__ApiKey
+        sync: false
+      - key: Email__SecretKey
+        sync: false
+      - key: Email__FromName
+        value: SmartShop
+      - key: Email__FromAddress
+        sync: false
+      - key: Email__GmailClientId
+        sync: false
+      - key: Email__GmailClientSecret
+        sync: false
+      - key: Email__GmailRefreshToken
+        sync: false
+

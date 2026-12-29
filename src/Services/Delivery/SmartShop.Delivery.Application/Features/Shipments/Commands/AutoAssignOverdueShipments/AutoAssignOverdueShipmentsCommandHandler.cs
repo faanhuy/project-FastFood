@@ -11,6 +11,7 @@ public class AutoAssignOverdueShipmentsCommandHandler(
     IShipmentRepository shipmentRepository,
     ICourierRepository courierRepository,
     ShipmentAssignmentService assignmentService,
+    ICoreShipmentStatusSyncService coreShipmentStatusSyncService,
     IUnitOfWork unitOfWork)
     : IRequestHandler<AutoAssignOverdueShipmentsCommand, AutoAssignResultDto>
 {
@@ -68,9 +69,10 @@ public class AutoAssignOverdueShipmentsCommandHandler(
 
             try
             {
-                await assignmentService.AssignAsync(
+                var statusChangedEvent = await assignmentService.AssignAsync(
                     shipment, best, "system", notifyCourier: true, ct);
                 await unitOfWork.SaveChangesAsync(ct);
+                await coreShipmentStatusSyncService.SyncAsync(statusChangedEvent, ct);
                 activeCounts[best.Id]++;
                 assigned++;
             }

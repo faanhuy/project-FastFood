@@ -14,15 +14,15 @@ public class MembershipRepository(ApplicationDbContext context) : IMembershipRep
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.OrderId == orderId && e.Type == type, ct);
 
-    public Task<decimal> GetEarnedSpendByOrderAsync(Guid orderId, CancellationToken ct = default)
-        => context.MembershipSpendEntries
+    public async Task<decimal> GetEarnedSpendByOrderAsync(Guid orderId, CancellationToken ct = default)
+        => await context.MembershipSpendEntries
             .Where(e => e.OrderId == orderId && e.Type == MembershipSpendType.Earn)
-            .SumAsync(e => e.Amount, ct);
+            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
 
-    public Task<decimal> GetTotalSpendByUserAsync(Guid userId, CancellationToken ct = default)
-        => context.MembershipSpendEntries
+    public async Task<decimal> GetTotalSpendByUserAsync(Guid userId, CancellationToken ct = default)
+        => await context.MembershipSpendEntries
             .Where(e => e.UserId == userId)
-            .SumAsync(e => e.Amount, ct);
+            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
 
     public async Task AddSpendEntryAsync(MembershipSpendEntry entry, CancellationToken ct = default)
         => await context.MembershipSpendEntries.AddAsync(entry, ct);

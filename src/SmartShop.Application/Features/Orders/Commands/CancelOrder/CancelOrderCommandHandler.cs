@@ -18,8 +18,9 @@ public class CancelOrderCommandHandler(
     IOutboxRepository outboxRepository,
     IUserRepository userRepository,
     ILoyaltyService loyaltyService,
-    IUnitOfWork unitOfWork
-) : IRequestHandler<CancelOrderCommand>
+    IUnitOfWork unitOfWork,
+    IOrderNotifyService orderNotifyService)
+    : IRequestHandler<CancelOrderCommand>
 {
     public async Task Handle(CancelOrderCommand request, CancellationToken cancellationToken)
     {
@@ -75,5 +76,17 @@ public class CancelOrderCommandHandler(
             order.UserId, order.Id, order.LoyaltyPointsUsed, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // HTTP notify trực tiếp đến Notification khi Kafka tắt (cloud free).
+        await orderNotifyService.NotifyAsync(
+            userId: order.UserId,
+            eventType: nameof(OrderCancelledIntegrationEvent),
+            titleKey: "notification.orderCancelledTitle",
+            messageKey: "notification.orderCancelledBody",
+            paramsJson: null,
+            orderId: order.Id,
+            userEmail: user?.Email,
+            userName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+            ct: cancellationToken);
     }
 }

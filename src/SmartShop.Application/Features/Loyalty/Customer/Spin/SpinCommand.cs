@@ -32,7 +32,7 @@ public class SpinCommandHandler(
         var nowVn = VietnamTime.Now;
         var nowUtc = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(nowVn);
-        var dayStart = today.ToDateTime(TimeOnly.MinValue);
+        var dayStart = DateTime.SpecifyKind(today.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
         var dayEnd = dayStart.AddDays(1);
 
         // Retry mạng: cùng request id trả lại đúng kết quả cũ, không trừ vé lần nữa.

@@ -15,6 +15,7 @@ public class CancelStockReceiptCommandHandler(
     IStoreInventoryRepository storeInventoryRepo,
     IProductSizeRepository productSizeRepo,
     IStoreStockSyncEmitter stockSyncEmitter,
+    IInventoryStockSyncService stockSyncPublisher,
     IUnitOfWork uow)
     : IRequestHandler<CancelStockReceiptCommand, ApiResponse<StockReceiptDto>>
 {
@@ -61,6 +62,8 @@ public class CancelStockReceiptCommandHandler(
         receipt.Cancel();
         receiptRepo.Update(receipt);
         await uow.SaveChangesAsync(ct);
+
+        await stockSyncPublisher.SyncAsync(syncLines, ct);
 
         return ApiResponse<StockReceiptDto>.Ok(StockReceiptDto.From(receipt));
     }

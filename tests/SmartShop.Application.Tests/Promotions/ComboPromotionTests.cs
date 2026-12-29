@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Moq;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Services;
 using SmartShop.Domain.Common.Exceptions;
 using SmartShop.Domain.Entities;
@@ -301,7 +302,9 @@ public class ComboPromotionTests
             SmartShop.Application.Tests.Orders.InventoryTestDoubles.ReservingClient().Object,
             SmartShop.Application.Tests.Orders.InventoryTestDoubles.GrantingLock().Object,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<
-                SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommandHandler>.Instance);
+                SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommandHandler>.Instance,
+            Mock.Of<IOrderNotifyService>(),
+            Mock.Of<IDeliveryDispatchService>());
 
         var command = new SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommand(
             userId, storeId, addressId, null, null);
@@ -398,7 +401,9 @@ public class ComboPromotionTests
             SmartShop.Application.Tests.Orders.InventoryTestDoubles.ReservingClient().Object,
             SmartShop.Application.Tests.Orders.InventoryTestDoubles.GrantingLock().Object,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<
-                SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommandHandler>.Instance);
+                SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommandHandler>.Instance,
+            Mock.Of<IOrderNotifyService>(),
+            Mock.Of<IDeliveryDispatchService>());
 
         var command = new SmartShop.Application.Features.Orders.Commands.PlaceOrder.PlaceOrderCommand(
             userId, storeId, addressId, null, "SAVE10");

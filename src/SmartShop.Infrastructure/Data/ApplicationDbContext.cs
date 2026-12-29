@@ -93,8 +93,9 @@ public class ApplicationDbContext : DbContext
     private static readonly TimeZoneInfo _vnTz =
         TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
 
+    // Giữ nguyên mốc giờ VN nhưng gắn Kind=Utc: Npgsql chỉ chấp nhận Utc cho timestamp with time zone.
     private static DateTime NowVn() =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _vnTz);
+        DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, _vnTz), DateTimeKind.Utc);
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -117,6 +118,31 @@ public class ApplicationDbContext : DbContext
             {
                 entry.Entity.UpdatedAt = now;
                 entry.Entity.UpdatedBy = currentUserId;
+            }
+        }
+
+        // Npgsql chỉ ghi DateTime Kind=Utc vào cột timestamptz. Input date-only từ UI
+        // ("yyyy-MM-dd") hoặc JSON thiếu "Z" (vd ReceiptDate của phiếu nhập kho) deserialize
+        // thành Kind=Unspecified → chuẩn hóa mọi DateTime trên entity đang track trước khi lưu.
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State != EntityState.Added && entry.State != EntityState.Modified) continue;
+
+            foreach (var property in entry.Metadata.GetProperties())
+            {
+                if (property.ClrType != typeof(DateTime) && property.ClrType != typeof(DateTime?)) continue;
+
+                // Phải set qua CLR property (private set): PropertyEntry.CurrentValue là no-op
+                // với entity dùng backing field (vd CheckInProgram.StartAt/EndAt).
+                var clrProperty = entry.Entity.GetType().GetProperty(property.Name);
+                if (clrProperty?.SetMethod is null) continue;
+
+                if (clrProperty.GetValue(entry.Entity) is DateTime dt && dt.Kind != DateTimeKind.Utc)
+                {
+                    clrProperty.SetValue(entry.Entity, dt.Kind == DateTimeKind.Local
+                        ? dt.ToUniversalTime()
+                        : DateTime.SpecifyKind(dt, DateTimeKind.Utc));
+                }
             }
         }
 

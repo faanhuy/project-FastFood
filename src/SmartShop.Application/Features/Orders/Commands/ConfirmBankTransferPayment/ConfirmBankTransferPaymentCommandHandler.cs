@@ -1,4 +1,5 @@
 using MediatR;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Utilities;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -10,7 +11,8 @@ namespace SmartShop.Application.Features.Orders.Commands.ConfirmBankTransferPaym
 public class ConfirmBankTransferPaymentCommandHandler(
     IOrderRepository orderRepository,
     IOutboxRepository outboxRepository,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDeliveryDispatchService deliveryDispatchService)
     : IRequestHandler<ConfirmBankTransferPaymentCommand>
 {
     public async Task Handle(ConfirmBankTransferPaymentCommand request, CancellationToken cancellationToken)
@@ -30,12 +32,30 @@ public class ConfirmBankTransferPaymentCommandHandler(
 
         order.MarkAsPaid($"BANK-{order.Id:N}", VietnamTime.Now);
 
-        await OrderReadyForDeliveryOutbox.EnqueueAsync(
+        var readyForDeliveryEvent = await OrderReadyForDeliveryOutbox.EnqueueAsync(
             outboxRepository, order,
             order.StoreId ?? throw new ConflictException("Đơn hàng chưa có chi nhánh giao."),
             codAmount: 0m,
             order.ShippingWard?.Name, order.ShippingProvince?.Name, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await deliveryDispatchService.DispatchOrderAsync(
+            new DeliveryDispatchRequest(
+                readyForDeliveryEvent.EventId,
+                readyForDeliveryEvent.OrderId,
+                readyForDeliveryEvent.UserId,
+                readyForDeliveryEvent.StoreId,
+                readyForDeliveryEvent.OrderCode,
+                readyForDeliveryEvent.CodAmount,
+                readyForDeliveryEvent.RecipientName,
+                readyForDeliveryEvent.RecipientPhone,
+                readyForDeliveryEvent.AddressLine,
+                readyForDeliveryEvent.WardName,
+                readyForDeliveryEvent.ProvinceName,
+                readyForDeliveryEvent.ItemCount,
+                readyForDeliveryEvent.TotalAmount,
+                readyForDeliveryEvent.OccurredAt),
+            cancellationToken);
     }
 }

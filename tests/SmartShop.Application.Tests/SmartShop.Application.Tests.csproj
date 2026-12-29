@@ -30,6 +30,8 @@
     <ProjectReference Include="..\..\src\SmartShop.Domain\SmartShop.Domain.csproj" />
     <ProjectReference Include="..\..\src\SmartShop.Infrastructure\SmartShop.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SmartShop.WebAPI\SmartShop.WebAPI.csproj" />
+    <ProjectReference Include="..\..\src\Services\Notification\SmartShop.Notification.Infrastructure\SmartShop.Notification.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
+

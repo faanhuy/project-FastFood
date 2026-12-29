@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SmartShop.Contracts.Events;
 using SmartShop.Delivery.Application.Common.Interfaces;
 using SmartShop.Delivery.Domain.Common.Exceptions;
 using SmartShop.Delivery.Domain.Entities;
@@ -15,7 +16,7 @@ public class ShipmentAssignmentService(
     IDriverNotificationRepository notificationRepository,
     ShipmentStatusChangeRecorder recorder)
 {
-    public async Task AssignAsync(
+    public async Task<ShipmentStatusChangedIntegrationEvent> AssignAsync(
         Shipment shipment,
         Courier courier,
         string actor,
@@ -59,6 +60,6 @@ public class ShipmentAssignmentService(
                 ct);
         }
 
-        await recorder.RecordAsync(shipment, from, actor, null, null, null, null, ct);
+        return await recorder.RecordAsync(shipment, from, actor, null, null, null, null, ct);
     }
 }

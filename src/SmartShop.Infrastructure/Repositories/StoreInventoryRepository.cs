@@ -64,6 +64,6 @@ public class StoreInventoryRepository(ApplicationDbContext context) : IStoreInve
         return await context.StoreInventories
             .AsNoTracking()
             .Where(si => si.ProductId == productId)
-            .SumAsync(si => si.Quantity, ct);
+            .SumAsync(si => (int?)si.Quantity, ct) ?? 0;
     }
 }

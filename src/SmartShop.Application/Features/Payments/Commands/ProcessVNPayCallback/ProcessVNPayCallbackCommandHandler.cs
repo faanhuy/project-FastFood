@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Common.Models;
+using SmartShop.Application.Common.Utilities;
 using SmartShop.Application.Interfaces;
 using SmartShop.Contracts.Events;
 using SmartShop.Domain.Common.Exceptions;
@@ -51,9 +52,7 @@ public class ProcessVNPayCallbackCommandHandler(
         OutboxMessage outboxMessage;
         if (callbackResult.IsSuccess)
         {
-            var vnTz = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
-            order.MarkAsPaid(callbackResult.TransactionId,
-                TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, vnTz));
+            order.MarkAsPaid(callbackResult.TransactionId, VietnamTime.Now);
 
             var completedEvent = new PaymentCompletedIntegrationEvent(
                 OrderId: order.Id,

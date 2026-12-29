@@ -24,11 +24,11 @@ public class PriceCampaignItemConfiguration : IEntityTypeConfiguration<PriceCamp
 
         // Filtered unique indexes per schema spec
         builder.HasIndex(x => new { x.CampaignId, x.ProductId })
-            .HasFilter("[SizeId] IS NULL")
+            .HasFilter("\"SizeId\" IS NULL")
             .IsUnique();
 
         builder.HasIndex(x => new { x.CampaignId, x.ProductId, x.SizeId })
-            .HasFilter("[SizeId] IS NOT NULL")
+            .HasFilter("\"SizeId\" IS NOT NULL")
             .IsUnique();
     }
 }

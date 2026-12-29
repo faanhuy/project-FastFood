@@ -15,7 +15,7 @@ public class ShipmentStatusChangeRecorder(
     IShipmentEventRepository shipmentEventRepository,
     IOutboxRepository outboxRepository)
 {
-    public async Task RecordAsync(
+    public async Task<ShipmentStatusChangedIntegrationEvent> RecordAsync(
         Shipment shipment,
         ShipmentStatus from,
         string actor,
@@ -53,5 +53,6 @@ public class ShipmentStatusChangeRecorder(
             DateTime.UtcNow);
 
         await outboxRepository.AddAsync(outbox, ct);
+        return integrationEvent;
     }
 }

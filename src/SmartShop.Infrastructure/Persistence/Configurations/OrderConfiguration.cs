@@ -40,7 +40,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         // Unique filtered index for VnpayTransactionId
         builder.HasIndex(e => e.VnpayTransactionId)
-            .HasFilter("[VnpayTransactionId] IS NOT NULL")
+            .HasFilter("\"VnpayTransactionId\" IS NOT NULL")
             .IsUnique();
 
         // many:1 Order → User (restrict: don't delete user with orders)

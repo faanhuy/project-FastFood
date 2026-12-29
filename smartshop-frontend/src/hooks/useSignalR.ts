@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as signalR from '@microsoft/signalr';
+import { API_BASE_URL } from '@/config/apiBaseUrl';
 import { useAuthStore } from '@/store/authStore';
 
 export interface SignalRNotification {
@@ -12,7 +13,6 @@ export interface SignalRNotification {
   orderId?: string;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'https://localhost:7046/api';
 const HUB_URL = `${API_BASE_URL.replace(/\/?api\/?$/, '')}/hubs/orders`;
 
 function normalizeNotificationPayload(data: any): SignalRNotification {

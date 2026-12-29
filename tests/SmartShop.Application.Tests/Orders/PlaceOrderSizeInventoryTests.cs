@@ -65,7 +65,9 @@ public class PlaceOrderSizeInventoryTests
             _loyaltyRepo.Object,
             _outboxRepo.Object,
             _uow.Object, _mediator.Object,
-            _inventoryClient.Object, _distributedLock.Object, NullLogger<PlaceOrderCommandHandler>.Instance);
+            _inventoryClient.Object, _distributedLock.Object, NullLogger<PlaceOrderCommandHandler>.Instance,
+            Mock.Of<IOrderNotifyService>(),
+            Mock.Of<IDeliveryDispatchService>());
 
     private PlaceOrderCommand ValidCommand(Guid userId) =>
         new(userId, _storeId, _addressId, null, null);

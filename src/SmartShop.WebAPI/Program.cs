@@ -20,6 +20,8 @@ using SmartShop.WebAPI.Filters;
 using SmartShop.WebAPI.Hubs;
 using SmartShop.WebAPI.Middleware;
 using SmartShop.WebAPI.Models;
+using SmartShop.Application.Features.Orders.Commands.ApplyShipmentStatus;
+using SmartShop.Contracts.Events;
 using SmartShop.WebAPI.Options;
 using SmartShop.WebAPI.Services;
 using System.Text;
@@ -74,7 +76,7 @@ builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Smar
 builder.Services.AddHttpContextAccessor();
 
 // Email, wishlist, notification & current-user/language services
-builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IWishlistRepository, WishlistRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
@@ -155,9 +157,12 @@ if (app.Environment.IsDevelopment())
     });
 
     app.UseHangfireDashboard("/hangfire");
-
-    await DbSeeder.SeedAsync(app.Services);
 }
+
+// Seed dữ liệu mặc định (admin, catalog, địa lý, localization, AppSettings).
+// Development luôn seed; Production/Render bật qua Seed__Enabled=true.
+if (app.Environment.IsDevelopment() || builder.Configuration.GetValue("Seed:Enabled", false))
+    await DbSeeder.SeedAsync(app.Services);
 
 // Register Hangfire recurring jobs
 // Uses IRecurringJobManager (DI) instead of the static RecurringJob API — the static API
@@ -204,6 +209,8 @@ app.MapHub<OrderStatusHub>("/hubs/orders");
 app.MapPost("/api/internal/notify", async (
     InternalNotifyRequest request,
     INotificationHubService hubService,
+    SmartShop.Domain.Interfaces.INotificationRepository notificationRepository,
+    SmartShop.Application.Interfaces.IUnitOfWork unitOfWork,
     CancellationToken ct) =>
 {
     if (request.UserId == Guid.Empty ||
@@ -213,9 +220,19 @@ app.MapPost("/api/internal/notify", async (
         return Results.BadRequest(ApiResponse<bool>.Fail("Missing required fields."));
     }
 
+    var notification = SmartShop.Domain.Entities.Notification.Create(
+        userId: request.UserId,
+        titleKey: request.TitleKey,
+        messageKey: request.MessageKey,
+        paramsJson: request.ParamsJson,
+        orderId: request.OrderId);
+
+    await notificationRepository.AddAsync(notification, ct);
+    await unitOfWork.SaveChangesAsync(ct);
+
     var payload = new
     {
-        request.NotificationId,
+        NotificationId = notification.Id,
         request.TitleKey,
         request.MessageKey,
         Params = request.ParamsJson,
@@ -224,6 +241,18 @@ app.MapPost("/api/internal/notify", async (
 
     await hubService.SendToUserAsync(request.UserId.ToString(), "OrderStatusUpdated", payload, ct);
 
+    return Results.Ok(ApiResponse<bool>.Ok(true));
+})
+.AddEndpointFilter<InternalApiKeyFilter>()
+.ExcludeFromDescription();
+
+// HTTP fallback khi Kafka tắt: Delivery gọi trực tiếp để cập nhật trạng thái đơn theo shipment.
+app.MapPost("/api/internal/shipment-status", async (
+    ShipmentStatusChangedIntegrationEvent request,
+    MediatR.IMediator mediator,
+    CancellationToken ct) =>
+{
+    await mediator.Send(new ApplyShipmentStatusCommand(request), ct);
     return Results.Ok(ApiResponse<bool>.Ok(true));
 })
 .AddEndpointFilter<InternalApiKeyFilter>()

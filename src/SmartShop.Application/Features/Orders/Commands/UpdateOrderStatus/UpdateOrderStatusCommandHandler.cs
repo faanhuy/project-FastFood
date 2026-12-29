@@ -23,8 +23,10 @@ public class UpdateOrderStatusCommandHandler(
     IOutboxRepository outboxRepository,
     IUnitOfWork unitOfWork,
     IMediator mediator,
-    ILogger<UpdateOrderStatusCommandHandler> logger
-) : IRequestHandler<UpdateOrderStatusCommand, OrderDto>
+    ILogger<UpdateOrderStatusCommandHandler> logger,
+    IOrderNotifyService orderNotifyService,
+    IDeliveryDispatchService deliveryDispatchService)
+    : IRequestHandler<UpdateOrderStatusCommand, OrderDto>
 {
     public async Task<OrderDto> Handle(UpdateOrderStatusCommand request, CancellationToken cancellationToken)
     {
@@ -92,18 +94,56 @@ public class UpdateOrderStatusCommandHandler(
 
         // Đơn trả trước: chỉ đưa sang Delivery khi đã thanh toán và admin chuyển đơn
         // sang bước xử lý/giao hàng. COD đã có shipment từ lúc đặt nên bỏ qua.
+        Contracts.Events.OrderReadyForDeliveryIntegrationEvent? readyForDeliveryEvent = null;
         if (order.PaymentMethod != PaymentMethod.COD
             && order.PaymentStatus == PaymentStatus.Paid
             && request.NewStatus is OrderStatus.Confirmed or OrderStatus.Processing
             && previousStatus is OrderStatus.Pending or OrderStatus.Confirmed)
         {
-            await OrderReadyForDeliveryOutbox.EnqueueAsync(
+            readyForDeliveryEvent = await OrderReadyForDeliveryOutbox.EnqueueAsync(
                 outboxRepository, order,
                 order.StoreId ?? throw new ConflictException("Đơn hàng chưa có chi nhánh giao."),
                 0m, order.ShippingWard?.Name, order.ShippingProvince?.Name, cancellationToken);
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // HTTP dispatch trực tiếp đến Delivery khi Kafka tắt (cloud free) để tạo vận đơn.
+        if (readyForDeliveryEvent is not null)
+        {
+            await deliveryDispatchService.DispatchOrderAsync(
+                new DeliveryDispatchRequest(
+                    readyForDeliveryEvent.EventId,
+                    readyForDeliveryEvent.OrderId,
+                    readyForDeliveryEvent.UserId,
+                    readyForDeliveryEvent.StoreId,
+                    readyForDeliveryEvent.OrderCode,
+                    readyForDeliveryEvent.CodAmount,
+                    readyForDeliveryEvent.RecipientName,
+                    readyForDeliveryEvent.RecipientPhone,
+                    readyForDeliveryEvent.AddressLine,
+                    readyForDeliveryEvent.WardName,
+                    readyForDeliveryEvent.ProvinceName,
+                    readyForDeliveryEvent.ItemCount,
+                    readyForDeliveryEvent.TotalAmount,
+                    readyForDeliveryEvent.OccurredAt),
+                cancellationToken);
+        }
+
+        // HTTP notify trực tiếp đến Notification khi Kafka tắt (cloud free) — chỉ khi hủy đơn.
+        if (isCancelling)
+        {
+            await orderNotifyService.NotifyAsync(
+                userId: order.UserId,
+                eventType: nameof(OrderCancelledIntegrationEvent),
+                titleKey: "notification.orderCancelledTitle",
+                messageKey: "notification.orderCancelledBody",
+                paramsJson: null,
+                orderId: order.Id,
+                userEmail: user?.Email,
+                userName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+                ct: cancellationToken);
+        }
 
         // Chốt giữ chỗ khi giao hàng: COD không có callback thanh toán nên đây là lúc hàng thật sự
         // rời kho được cam kết (giảm cả "đang giữ" lẫn tồn vật lý). VNPay đã confirm lúc trả tiền —

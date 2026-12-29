@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using SmartShop.Inventory.API.Endpoints;
 using SmartShop.Inventory.API.Interceptors;
 using SmartShop.Inventory.API.Messaging;
 using SmartShop.Inventory.API.Services;
@@ -13,6 +15,18 @@ using SmartShop.Inventory.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Port 8080 (h2c) giữ cho Core gọi gRPC trong docker network local.
+// Render đặt PORT và proxy chỉ nói HTTP/1.1 → mở thêm 1 endpoint Http1 trên đúng PORT đó cho REST bridge.
+builder.WebHost.ConfigureKestrel(options =>
+{
+    var renderPort = builder.Configuration["PORT"];
+    if (string.IsNullOrWhiteSpace(renderPort) || renderPort != "8080")
+        options.ListenAnyIP(8080, o => o.Protocols = HttpProtocols.Http2);
+
+    var httpPort = int.TryParse(renderPort, out var p) ? p : 8081;
+    options.ListenAnyIP(httpPort, o => o.Protocols = HttpProtocols.Http1);
+});
+
 builder.Services.AddGrpc(options => options.Interceptors.Add<ExceptionInterceptor>());
 builder.Services.AddGrpcReflection();
 builder.Services.AddInventoryApplication();
@@ -24,7 +38,7 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Kafka:BootstrapServers"]))
 
 var app = builder.Build();
 
-// Tự migrate mọi môi trường (giống Core), rồi seed nếu bật cờ Seed:Enabled
+// Tự migrate schema riêng của Inventory, rồi seed nếu bật cờ Seed:Enabled
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
@@ -32,8 +46,6 @@ using (var scope = app.Services.CreateScope())
 
     if (app.Configuration.GetValue<bool>("Seed:Enabled"))
         await scope.ServiceProvider.GetRequiredService<InventorySeeder>().SeedAsync();
-
-    // Làm nóng đường xử lý (MediatR pipeline, validator, biên dịch câu truy vấn EF, kết nối DB) để request gRPC đầu tiên
     // không chạm deadline của Core. Cả hai lời gọi chỉ đọc: ReleaseStock cho order chưa từng tồn tại là no-op,
     // GetStockLevel cho sản phẩm không có thì NotFound (bỏ qua).
     var sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -51,6 +63,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.MapGrpcService<InventoryGrpcService>();
+app.MapInternalStockEndpoints();
 
 if (app.Configuration.GetValue<bool>("Grpc:EnableReflection"))
     app.MapGrpcReflectionService();

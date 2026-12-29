@@ -32,7 +32,10 @@ public class PlaceOrderCommandHandler(
     IMediator mediator,
     IInventoryClient inventoryClient,
     IDistributedLock distributedLock,
-    ILogger<PlaceOrderCommandHandler> logger) : IRequestHandler<PlaceOrderCommand, OrderDto>
+    ILogger<PlaceOrderCommandHandler> logger,
+    IOrderNotifyService orderNotifyService,
+    IDeliveryDispatchService deliveryDispatchService)
+    : IRequestHandler<PlaceOrderCommand, OrderDto>
 {
     // Lớn hơn deadline gRPC (3s) + thời gian lưu DB; nếu process chết giữa chừng thì khóa tự hết hạn.
     private static readonly TimeSpan InventoryLockTtl = TimeSpan.FromSeconds(5);
@@ -344,9 +347,10 @@ public class PlaceOrderCommandHandler(
         // COD: đơn sẵn sàng giao ngay sau khi đặt (thanh toán khi nhận hàng).
         // Đơn trả trước chỉ phát khi admin xác nhận đã thanh toán (UpdateOrderStatus /
         // ConfirmBankTransferPayment) để không tạo shipment trước khi tiền vào.
+        Contracts.Events.OrderReadyForDeliveryIntegrationEvent? readyForDeliveryEvent = null;
         if (order.PaymentMethod == PaymentMethod.COD)
         {
-            await OrderReadyForDeliveryOutbox.EnqueueAsync(
+            readyForDeliveryEvent = await OrderReadyForDeliveryOutbox.EnqueueAsync(
                 outboxRepository, order, request.StoreId,
                 order.TotalAmount, wardName, provinceName, cancellationToken);
         }
@@ -356,11 +360,13 @@ public class PlaceOrderCommandHandler(
         // để lại reservation mồ côi. Thiếu hàng → ConflictException, chưa giữ chỗ dòng nào nên không cần nhả.
         await ReserveInventoryAsync(order, request.StoreId, productItems, products, comboItems, cancellationToken);
 
+        var orderSaved = false;
         try
         {
             try
             {
                 await unitOfWork.SaveChangesAsync(cancellationToken);
+                orderSaved = true;
             }
             catch (ConcurrencyException)
             {
@@ -382,33 +388,74 @@ public class PlaceOrderCommandHandler(
                 DeductProductStock(productItems, freshInventories, freshSizeInventories);
                 DeductComboStock(comboItems, freshInventories, freshSizeInventories);
 
-                try { await unitOfWork.SaveChangesAsync(cancellationToken); }
-                catch (ConcurrencyException) { throw new ConflictException("error.order_out_of_stock_race", null); }
+                try
+                {
+                    await unitOfWork.SaveChangesAsync(cancellationToken);
+                    orderSaved = true;
+                }
+                catch (ConcurrencyException)
+                {
+                    throw new ConflictException("error.order_out_of_stock_race", null);
+                }
             }
         }
         catch
         {
             // Order không được lưu → sẽ không bao giờ có OrderCancelled event để Inventory tự nhả chỗ,
             // nên phải nhả tại đây. Best-effort: lỗi nhả chỉ log, không che exception gốc.
-            await ReleaseReservationBestEffortAsync(order.Id);
+            if (!orderSaved)
+                await ReleaseReservationBestEffortAsync(order.Id);
             throw;
         }
 
-        // Tồn kho đã lưu xong → nhả khóa sớm, không giữ qua bước notification bên dưới.
+        // Tồn kho đã lưu xong → nhả khóa sớm, không giữ qua bước side effect bên dưới.
         await ReleaseLocksAsync(heldLocks);
 
-        if (user is not null)
+        // Sau khi đơn đã commit, notify/dispatch là side effect hậu lưu: client hủy request
+        // không được làm mất chúng và cũng không được làm nhả reservation của đơn đã lưu.
+        var orderNumber = order.Id.ToString("N")[..8].ToUpper();
+        var notifyItems = order.Items
+            .Select(i => new OrderNotifyItem(i.ProductName, i.Quantity, i.UnitPrice))
+            .ToList();
+        var placedParamsJson = JsonSerializer.Serialize(new
         {
-            var eventItems = order.Items.Select(i =>
-                new OrderEventItemDto(i.ProductName, i.Quantity, i.UnitPrice)).ToList();
+            orderCode = orderNumber,
+            totalAmount = order.TotalAmount.ToString("#,##0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))
+        });
 
-            await mediator.Publish(new OrderPlacedEvent(
-                OrderId: order.Id,
-                UserId: user.Id.ToString(),
-                UserEmail: user.Email,
-                UserName: $"{user.FirstName} {user.LastName}".Trim(),
-                TotalPrice: order.TotalAmount,
-                Items: eventItems), cancellationToken);
+        await orderNotifyService.NotifyAsync(
+            userId: order.UserId,
+            eventType: nameof(OrderPlacedIntegrationEvent),
+            titleKey: "notification.orderPlacedTitle",
+            messageKey: "notification.orderPlacedBody",
+            paramsJson: placedParamsJson,
+            orderId: order.Id,
+            userEmail: user?.Email,
+            userName: user is null ? null : $"{user.FirstName} {user.LastName}".Trim(),
+            amount: order.TotalAmount,
+            orderNumber: orderNumber,
+            items: notifyItems,
+            ct: CancellationToken.None);
+
+        if (readyForDeliveryEvent is not null)
+        {
+            await deliveryDispatchService.DispatchOrderAsync(
+                new DeliveryDispatchRequest(
+                    readyForDeliveryEvent.EventId,
+                    readyForDeliveryEvent.OrderId,
+                    readyForDeliveryEvent.UserId,
+                    readyForDeliveryEvent.StoreId,
+                    readyForDeliveryEvent.OrderCode,
+                    readyForDeliveryEvent.CodAmount,
+                    readyForDeliveryEvent.RecipientName,
+                    readyForDeliveryEvent.RecipientPhone,
+                    readyForDeliveryEvent.AddressLine,
+                    readyForDeliveryEvent.WardName,
+                    readyForDeliveryEvent.ProvinceName,
+                    readyForDeliveryEvent.ItemCount,
+                    readyForDeliveryEvent.TotalAmount,
+                    readyForDeliveryEvent.OccurredAt),
+                CancellationToken.None);
         }
 
         return new OrderDto

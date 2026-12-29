@@ -56,10 +56,10 @@ public class ProductRepository : IProductRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
+            var searchLower = search.ToLower();
             query = query.Where(p =>
-                EF.Functions.Like(EF.Functions.Collate(p.Name, "Latin1_General_CI_AI"), pattern) ||
-                EF.Functions.Like(EF.Functions.Collate(p.Description, "Latin1_General_CI_AI"), pattern));
+                p.Name.ToLower().Contains(searchLower) ||
+                (p.Description != null && p.Description.ToLower().Contains(searchLower)));
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -116,10 +116,10 @@ public class ProductRepository : IProductRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
+            var searchLower = search.ToLower();
             query = query.Where(p =>
-                EF.Functions.Like(EF.Functions.Collate(p.Name, "Latin1_General_CI_AI"), pattern) ||
-                EF.Functions.Like(EF.Functions.Collate(p.Description, "Latin1_General_CI_AI"), pattern));
+                p.Name.ToLower().Contains(searchLower) ||
+                (p.Description != null && p.Description.ToLower().Contains(searchLower)));
         }
 
         if (priceMin.HasValue)

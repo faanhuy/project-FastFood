@@ -69,7 +69,24 @@ services:
     depends_on:
       - kafka
 
-  # Inventory Service DB — Postgres riêng, không dùng chung SQL Server của Core.
+  # Core DB — PostgreSQL (đã đổi từ SQL Server để deploy cloud free / Render + Neon)
+  postgres-core:
+    image: postgres:16-alpine
+    container_name: smartshop-postgres-core
+    environment:
+      POSTGRES_DB: smartshop
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${CORE_DB_PASSWORD}"
+    ports:
+      - "5435:5432"
+    volumes:
+      - coredata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartshop"]
+      interval: 10s
+      retries: 10
+
+  # Inventory Service DB — Postgres riêng, không dùng chung DB của Core.
   # Host port 5433 (tránh trùng Postgres cài sẵn trên máy); container khác trong compose dùng postgres-inventory:5432.
   postgres-inventory:
     image: postgres:16-alpine
@@ -134,7 +151,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       TZ: "Asia/Ho_Chi_Minh"   # container Linux mặc định UTC — khớp giờ VN cho log + DateTime.Now
-      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=SmartShop;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;"
+      ConnectionStrings__DefaultConnection: "Host=postgres-core;Port=5432;Database=smartshop;Username=postgres;Password=${CORE_DB_PASSWORD};SSL Mode=Disable"
       ConnectionStrings__Redis: "redis:6379"
       Cache__Enabled: "true"
       Cache__Provider: "Redis"
@@ -144,7 +161,7 @@ services:
       Jwt__ExpiresInMinutes: "60"
       Groq__ApiKey: "${GROQ_API_KEY}"
       Groq__Model: "openai/gpt-oss-120b"
-      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174"
+      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174,https://smartshop-faanhuy.vercel.app"
       Kafka__BootstrapServers: "kafka:29092"
       Grpc__InventoryServiceUrl: "http://inventory-service:8080"   # h2c, không TLS
       Internal__NotifyApiKey: "${INTERNAL_NOTIFY_API_KEY}"   # xác thực POST /api/internal/notify từ notification-service
@@ -160,10 +177,11 @@ services:
       Email__Password: "${EMAIL_PASSWORD}"
       Email__FromName: "SmartShop"
       Email__FromAddress: "noreply@smartshop.dev"
+      FileStorage__Provider: "Local"
     volumes:
-      - uploads:/app/wwwroot/images/products  # persist uploaded images
+      - uploads:/app/wwwroot/uploads  # persist uploaded images (LocalUrlPrefix=/uploads)
     depends_on:
-      sqlserver:
+      postgres-core:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -286,7 +304,7 @@ services:
       Jwt__Issuer: "SmartShop"
       Jwt__Audience: "SmartShopClients"
       Jwt__Key: "${JWT_KEY}"        # cùng key với backend
-      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174"
+      Cors__AllowedOrigins: "http://localhost:3000,http://localhost:5173,http://localhost:5174,https://smartshop-faanhuy.vercel.app"
       ReverseProxy__Clusters__core__Destinations__d1__Address:  "http://backend:8080/"
       ReverseProxy__Clusters__delivery__Destinations__d1__Address: "http://delivery-service:8080/"
     depends_on:
@@ -295,6 +313,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  coredata: {}   # Core PostgreSQL
   sqldata: {}
   redisdata: {}
   uploads: {}   # uploaded product images

@@ -13,6 +13,7 @@ public class UpdateStoreInventoryCommandHandler(
     IStoreRepository storeRepository,
     IStoreInventoryRepository storeInventoryRepository,
     IStoreStockSyncEmitter stockSyncEmitter,
+    IInventoryStockSyncService stockSyncPublisher,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateStoreInventoryCommand, ApiResponse<StoreInventoryDto>>
 {
@@ -41,6 +42,10 @@ public class UpdateStoreInventoryCommandHandler(
             cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await stockSyncPublisher.SyncAsync(
+            [new StoreStockSyncLine(request.StoreId, request.ProductId, null, request.Quantity)],
+            cancellationToken);
 
         var productName = inventory.Product?.Name ?? string.Empty;
         var dto = new StoreInventoryDto(

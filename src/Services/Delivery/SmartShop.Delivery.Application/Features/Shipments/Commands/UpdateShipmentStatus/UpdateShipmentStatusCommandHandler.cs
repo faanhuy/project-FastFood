@@ -13,6 +13,7 @@ public class UpdateShipmentStatusCommandHandler(
     IShipmentEventRepository shipmentEventRepository,
     ICourierRepository courierRepository,
     ShipmentStatusChangeRecorder recorder,
+    ICoreShipmentStatusSyncService coreShipmentStatusSyncService,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateShipmentStatusCommand, ShipmentDto>
 {
@@ -84,10 +85,13 @@ public class UpdateShipmentStatusCommandHandler(
                     });
         }
 
-        await recorder.RecordAsync(
+        var statusChangedEvent = await recorder.RecordAsync(
             shipment, from, actor, request.Note, request.Latitude, request.Longitude,
             request.ClientEventId, ct);
         await unitOfWork.SaveChangesAsync(ct);
+
+        // HTTP fallback sync trạng thái sang Core khi Kafka tắt (cloud free).
+        await coreShipmentStatusSyncService.SyncAsync(statusChangedEvent, ct);
 
         return ShipmentDtoMapper.ToDto(shipment);
     }

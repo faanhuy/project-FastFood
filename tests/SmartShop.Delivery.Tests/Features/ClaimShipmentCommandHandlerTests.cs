@@ -18,6 +18,7 @@ public class ClaimShipmentCommandHandlerTests
     private readonly Mock<IDriverNotificationRepository> _notifications = new();
     private readonly Mock<IShipmentEventRepository> _events = new();
     private readonly Mock<IOutboxRepository> _outbox = new();
+    private readonly Mock<ICoreShipmentStatusSyncService> _coreSync = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
 
     public ClaimShipmentCommandHandlerTests()
@@ -36,6 +37,7 @@ public class ClaimShipmentCommandHandlerTests
         new ShipmentAssignmentService(
             _notifications.Object,
             new ShipmentStatusChangeRecorder(_events.Object, _outbox.Object)),
+        _coreSync.Object,
         _unitOfWork.Object);
 
     private static Shipment CreateShipment(Guid? storeId = null) => Shipment.Create(

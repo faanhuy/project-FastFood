@@ -30,9 +30,8 @@ USER appuser
 
 COPY --from=publish /app/publish .
 
-# gRPC chạy h2c (HTTP/2 không TLS) — Kestrel:EndpointDefaults:Protocols=Http2 nằm trong appsettings.json
-EXPOSE 8080
-ENV ASPNETCORE_URLS=http://+:8080
+# 8080 = gRPC h2c (local docker), PORT của Render = REST bridge HTTP/1.1 (xem Program.cs)
+EXPOSE 8080 8081
 ENV ASPNETCORE_ENVIRONMENT=Production
 
 ENTRYPOINT ["dotnet", "SmartShop.Inventory.API.dll"]

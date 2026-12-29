@@ -99,7 +99,9 @@ public class PlaceOrderInventoryIntegrationTests
             _loyaltyRepo.Object,
             _outboxRepo.Object,
             _uow.Object, _mediator.Object,
-            _inventoryClient.Object, _distributedLock.Object, NullLogger<PlaceOrderCommandHandler>.Instance);
+            _inventoryClient.Object, _distributedLock.Object, NullLogger<PlaceOrderCommandHandler>.Instance,
+            Mock.Of<IOrderNotifyService>(),
+            Mock.Of<IDeliveryDispatchService>());
 
     private PlaceOrderCommand Command(Guid userId, string? couponCode = null) =>
         new(userId, _storeId, _addressId, null, couponCode);

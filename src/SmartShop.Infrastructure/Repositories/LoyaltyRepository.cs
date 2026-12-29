@@ -61,7 +61,7 @@ public class LoyaltyRepository(ApplicationDbContext context) : ILoyaltyRepositor
             .Where(t => t.AccountId == accountId
                      && t.OrderId == orderId
                      && t.Type == PointTransactionType.Earn)
-            .SumAsync(t => t.Points, ct);
+            .SumAsync(t => (decimal?)t.Points, ct) ?? 0m;
     }
 
     public async Task<decimal> GetReversedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default)
@@ -70,7 +70,7 @@ public class LoyaltyRepository(ApplicationDbContext context) : ILoyaltyRepositor
             .Where(t => t.AccountId == accountId
                      && t.OrderId == orderId
                      && t.Type == PointTransactionType.Reverse)
-            .SumAsync(t => t.Points, ct);
+            .SumAsync(t => (decimal?)t.Points, ct) ?? 0m;
     }
 
     public async Task<decimal> GetRefundedPointsByOrderAsync(Guid accountId, Guid orderId, CancellationToken ct = default)
@@ -79,7 +79,7 @@ public class LoyaltyRepository(ApplicationDbContext context) : ILoyaltyRepositor
             .Where(t => t.AccountId == accountId
                      && t.OrderId == orderId
                      && t.Type == PointTransactionType.Refund)
-            .SumAsync(t => t.Points, ct);
+            .SumAsync(t => (decimal?)t.Points, ct) ?? 0m;
     }
 
     public async Task<(int TotalCustomersWithLoyalty, int PlatinumCustomers)> GetLoyaltyStatsAsync(

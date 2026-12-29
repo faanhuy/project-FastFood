@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Moq;
+using SmartShop.Application.Common.Interfaces;
 using SmartShop.Application.Features.Orders.Commands.ConfirmBankTransferPayment;
 using SmartShop.Application.Interfaces;
 using SmartShop.Domain.Common.Exceptions;
@@ -15,9 +16,10 @@ public class ConfirmBankTransferPaymentCommandHandlerTests
     private readonly Mock<IOrderRepository> _orders = new();
     private readonly Mock<IOutboxRepository> _outbox = new();
     private readonly Mock<IUnitOfWork> _uow = new();
+    private readonly Mock<IDeliveryDispatchService> _deliveryDispatch = new();
 
     private ConfirmBankTransferPaymentCommandHandler CreateHandler() =>
-        new(_orders.Object, _outbox.Object, _uow.Object);
+        new(_orders.Object, _outbox.Object, _uow.Object, _deliveryDispatch.Object);
 
     private static Order CreateOrder(PaymentMethod method = PaymentMethod.BankTransfer)
     {

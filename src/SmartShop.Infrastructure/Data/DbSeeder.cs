@@ -9,14 +9,14 @@ public static class DbSeeder
 {
     public static async Task SeedAsync(IServiceProvider serviceProvider)
     {
-        using var scope  = serviceProvider.CreateScope();
-        var context      = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var logger       = scope.ServiceProvider.GetRequiredService<ILogger<ApplicationDbContext>>();
+        using var scope = serviceProvider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<ApplicationDbContext>>();
 
         try
         {
-            await context.Database.MigrateAsync();
-
+            // Migration đã chạy tại Program.cs; ở đây chỉ seed dữ liệu mặc định
+            // để tránh mở kết nối DB thêm (tránh vượt quá giới hạn pool của Supabase Free).
             var seeders = scope.ServiceProvider
                 .GetServices<IDataSeeder>()
                 .OrderBy(s => s.Order);

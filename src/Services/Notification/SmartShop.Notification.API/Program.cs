@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartShop.Notification.API.Endpoints;
 using SmartShop.Notification.API.Messaging;
 using SmartShop.Notification.Application;
 using SmartShop.Notification.Infrastructure;
@@ -14,6 +15,8 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Kafka:BootstrapServers"]))
     builder.Services.AddHostedService<NotificationFanOutConsumer>();
 
 var app = builder.Build();
+
+app.MapOrderNotifyEndpoints();
 
 // Tự migrate mọi môi trường (giống Inventory Service / Core)
 using (var scope = app.Services.CreateScope())

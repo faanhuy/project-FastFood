@@ -37,16 +37,16 @@ public class UserRewardRepository(ApplicationDbContext context) : IUserRewardRep
             .OrderBy(l => l.ExpiresAt)
             .ToListAsync(ct);
 
-    public Task<int> GetAvailableTicketCountAsync(Guid userId, Guid programId, DateTime now, CancellationToken ct = default)
-        => UsableLots(userId, programId, now).SumAsync(l => l.Remaining, ct);
+    public async Task<int> GetAvailableTicketCountAsync(Guid userId, Guid programId, DateTime now, CancellationToken ct = default)
+        => await UsableLots(userId, programId, now).SumAsync(l => (int?)l.Remaining, ct) ?? 0;
 
-    public Task<int> GetTicketsConvertedTodayAsync(Guid userId, Guid programId, DateTime dayStart, DateTime dayEnd, CancellationToken ct = default)
-        => context.SpinTicketLots
+    public async Task<int> GetTicketsConvertedTodayAsync(Guid userId, Guid programId, DateTime dayStart, DateTime dayEnd, CancellationToken ct = default)
+        => await context.SpinTicketLots
             .Where(l => l.UserId == userId
                         && l.ProgramId == programId
                         && l.SourceType == SmartShop.Domain.Enums.SpinTicketSourceType.PointConversion
                         && l.CreatedAt >= dayStart && l.CreatedAt < dayEnd)
-            .SumAsync(l => l.Quantity, ct);
+            .SumAsync(l => (int?)l.Quantity, ct) ?? 0;
 
     public async Task AddTicketLotAsync(SpinTicketLot lot, CancellationToken ct = default)
         => await context.SpinTicketLots.AddAsync(lot, ct);

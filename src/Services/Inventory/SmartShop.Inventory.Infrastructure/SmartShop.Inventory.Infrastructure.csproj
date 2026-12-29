@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Seeding\inventory-seed.json">
+    <Content Include="Seeding\inventory-seed.json" Condition="Exists('Seeding\inventory-seed.json')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { cartService } from '../services/cartService';
 import { productService } from '../services/productService';
 import { sizeService } from '../services/sizeService';
+import { storeService } from '../services/storeService';
 import { useFlashSaleMap } from '../hooks/useFlashSaleMap';
-import { FlashSaleBadge } from '../components/FlashSaleBadge';
+import { useMobileActionBarHidden } from '../hooks/useMobileActionBarHidden';
+import ProductCard from '../components/ProductCard';
 import { getApiError } from '../utils/errorHandler';
-import { formatPrice } from '../utils/formatters';
 import { useStoreSelectionStore } from '../store/useStoreSelectionStore';
 import type { CartDto, CartItemDto } from '../types/cart';
 import type { ProductDto } from '../types/product';
@@ -39,8 +40,10 @@ export default function CartPage() {
   const [addingId, setAddingId] = useState<string | null>(null);
   const [expandedComponents, setExpandedComponents] = useState<Set<string>>(new Set());
   const [effectivePrices, setEffectivePrices] = useState<Map<string, EffectivePriceItem>>(new Map());
+  const [stockByKey, setStockByKey] = useState<Record<string, number>>({});
   const [confirmModal, setConfirmModal] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const navigate = useNavigate();
+  const actionBarHidden = useMobileActionBarHidden();
   const { selectedStore } = useStoreSelectionStore();
   const { flashSaleMap, flashSaleItemMap, expireItem } = useFlashSaleMap();
 
@@ -132,6 +135,41 @@ export default function CartPage() {
       return;
     }
     loadEffectivePrices(cart, selectedStore.id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartItemsSignature, selectedStore?.id]);
+
+  // Tải tồn kho chính xác theo từng size/chi nhánh để tránh hiện nhầm "Hết hàng".
+  useEffect(() => {
+    if (!cart || !selectedStore) return;
+    const storeId = selectedStore.id;
+    const productIds = Array.from(
+      new Set(cart.items.filter((i) => i.itemType === 'Product' && i.productId).map((i) => i.productId!))
+    );
+    if (productIds.length === 0) return;
+    let active = true;
+    (async () => {
+      const entries: Record<string, number> = {};
+      await Promise.all(
+        productIds.map(async (productId) => {
+          try {
+            const [sizeStocks, productStock] = await Promise.all([
+              storeService.getProductSizeStock(storeId, productId).catch(() => []),
+              storeService.getProductStock(storeId, productId).catch(() => null),
+            ]);
+            for (const sizeStock of sizeStocks) {
+              entries[`${storeId}:${productId}:${sizeStock.sizeId}`] = sizeStock.quantity;
+            }
+            if (productStock) {
+              entries[`${storeId}:${productId}:`] = productStock.quantity;
+            }
+          } catch {
+            // Thiếu dữ liệu tồn kho thì coi như chưa xác định, không chặn giỏ hàng.
+          }
+        })
+      );
+      if (active) setStockByKey((prev) => ({ ...prev, ...entries }));
+    })();
+    return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartItemsSignature, selectedStore?.id]);
 
@@ -263,6 +301,10 @@ export default function CartPage() {
   };
 
   const handleAddSuggestion = async (product: ProductDto) => {
+    if (product.hasSizes) {
+      navigate(`/products/${product.slug}`);
+      return;
+    }
     setAddingId(product.id);
     try {
       const updated = await cartService.addToCart(product.id, 1);
@@ -288,7 +330,7 @@ export default function CartPage() {
     );
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-36 md:pb-0">
       <Navbar />
       <div
         id="cart-layout"
@@ -336,110 +378,131 @@ export default function CartPage() {
                     className="border rounded-lg bg-white overflow-hidden"
                     id={`cart-item-${item.id}`}
                   >
-                    <div className="flex gap-4 p-4 items-start">
-                      <div className="w-20 h-20 bg-gray-100 rounded flex-shrink-0 overflow-hidden">
+                    <div className="flex items-stretch gap-3 p-3 sm:gap-4 sm:p-4">
+                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-100">
                         {item.imageUrl ? (
                           <img
                             src={getImageUrl(item.imageUrl)}
                             alt={item.displayName}
-                            className="w-full h-full object-cover"
+                            className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">
+                          <div className="flex h-full w-full items-center justify-center text-xs text-gray-400">
                             No img
                           </div>
                         )}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          {item.itemType === 'Combo' && (
-                            <span className="bg-orange-100 text-orange-600 text-xs font-bold px-2 py-0.5 rounded-full">
-                              COMBO
-                            </span>
-                          )}
-                          <div className="font-bold text-base">{item.displayName}</div>
-                        </div>
-                        {item.sizeLabel && (
-                          <div className="text-xs text-gray-500 mb-1">
-                            Size: <span className="font-medium text-gray-700">{item.sizeLabel}</span>
-                          </div>
-                        )}
-                        {(() => {
-                          const effectiveUnit = getEffectiveUnitPrice(item);
-                          const hasDiscount = item.itemType === 'Product' && effectiveUnit < item.unitPrice;
-                          const flashKey = `${item.productId}:${item.sizeId ?? ''}`;
-                          const flashSale = item.itemType === 'Product' ? flashSaleItemMap[flashKey] : undefined;
-                          return (
-                            <div className="flex gap-2 text-amber-600 font-bold items-center mb-1 flex-wrap">
-                              <span className="text-xl">
-                                {(effectiveUnit * item.quantity).toLocaleString('vi-VN')} {tCommon('currency')}
+
+                      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.itemType === 'Combo' && (
+                              <span className="inline-flex shrink-0 items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-600">
+                                COMBO
                               </span>
-                              {hasDiscount && (
-                                <span className="text-gray-400 line-through text-sm font-normal">
-                                  {item.subTotal.toLocaleString('vi-VN')} {tCommon('currency')}
-                                </span>
-                              )}
-                              {flashSale && (
-                                <span className="bg-orange-100 text-orange-600 text-xs font-semibold px-2 py-0.5 rounded-full">
-                                  ⚡ {tCommon('flashSales')}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-                        <div className="flex gap-4 text-sm mt-1">
-                          <button
-                            className="text-amber-600 hover:underline"
-                            onClick={() => handleRemove(item)}
-                          >
-                            {t('removeItem')}
-                          </button>
-                          {item.itemType === 'Combo' && item.components.length > 0 && (
-                            <button
-                              className="text-gray-500 hover:underline flex items-center gap-1"
-                              onClick={() => toggleComponents(item.id)}
-                            >
-                              {expandedComponents.has(item.id) ? tCommon('hide') : tCommon('show')} {tCommon('details')}
-                            </button>
+                            )}
+                            <p className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold text-gray-900 sm:text-base">
+                              {item.displayName}
+                            </p>
+                          </div>
+                          {item.sizeLabel && (
+                            <p className="mt-0.5 text-xs text-gray-500">
+                              Size: <span className="font-medium text-gray-700">{item.sizeLabel}</span>
+                            </p>
                           )}
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-center gap-1">
-                        {(() => {
-                          const stockKey = `${item.productId}:${item.sizeId ?? ''}`;
-                          const stock = item.itemType === 'Product'
-                            ? (effectivePrices.get(stockKey)?.availableStock ?? Infinity)
-                            : Infinity;
-                          const atLimit = item.quantity >= stock;
-                          return (
-                            <>
-                              <div className="flex items-center gap-2 bg-gray-100 rounded-full px-2 py-1">
-                                <button
-                                  className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200"
-                                  onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
-                                >
-                                  <FiMinus size={14} />
-                                </button>
-                                <span className="w-6 text-center">{item.quantity}</span>
-                                <button
-                                  disabled={atLimit}
-                                  className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
-                                >
-                                  <FiPlus size={14} />
-                                </button>
-                              </div>
-                              {stock !== Infinity && stock > 0 && stock <= 10 && (
-                                <span className="text-[10px] text-amber-600">
-                                  {t('stockRemaining', { count: stock })}
+                          {(() => {
+                            const effectiveUnit = getEffectiveUnitPrice(item);
+                            const hasDiscount = item.itemType === 'Product' && effectiveUnit < item.unitPrice;
+                            const flashKey = `${item.productId}:${item.sizeId ?? ''}`;
+                            const flashSale = item.itemType === 'Product' ? flashSaleItemMap[flashKey] : undefined;
+                            return (
+                              <div className="mt-1 flex flex-wrap items-center gap-2 font-bold text-amber-600">
+                                <span className="text-base sm:text-xl">
+                                  {(effectiveUnit * item.quantity).toLocaleString('vi-VN')} {tCommon('currency')}
                                 </span>
-                              )}
-                              {stock === 0 && (
-                                <span className="text-[10px] text-red-500">{t('outOfStock')}</span>
-                              )}
-                            </>
-                          );
-                        })()}
+                                {hasDiscount && (
+                                  <span className="text-sm font-normal text-gray-400 line-through">
+                                    {item.subTotal.toLocaleString('vi-VN')} {tCommon('currency')}
+                                  </span>
+                                )}
+                                {flashSale && (
+                                  <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-600">
+                                    ⚡ {tCommon('flashSales')}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
+
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                          <div className="flex shrink-0 flex-col items-start gap-1">
+                            {(() => {
+                              const stock = item.itemType === 'Product'
+                                ? (stockByKey[`${selectedStore?.id ?? ''}:${item.productId}:${item.sizeId ?? ''}`] ?? Infinity)
+                                : Infinity;
+                              const atLimit = item.quantity >= stock;
+                              return (
+                                <>
+                                  <div className="flex items-center gap-1.5 rounded-full bg-gray-100 px-1.5 py-1">
+                                    <button
+                                      type="button"
+                                      className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-gray-200"
+                                      onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
+                                    >
+                                      <FiMinus size={14} />
+                                    </button>
+                                    <span className="w-6 text-center text-sm">{item.quantity}</span>
+                                    <button
+                                      type="button"
+                                      disabled={atLimit}
+                                      className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
+                                      onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
+                                    >
+                                      <FiPlus size={14} />
+                                    </button>
+                                  </div>
+                                  {stock !== Infinity && stock > 0 && stock <= 10 && (
+                                    <span className="text-[10px] text-amber-600">
+                                      {t('stockRemaining', { count: stock })}
+                                    </span>
+                                  )}
+                                  {stock === 0 && (
+                                    <span className="text-[10px] text-red-500">{t('outOfStock')}</span>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+
+                          <div className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap text-xs">
+                            {item.itemType === 'Combo' && item.components.length > 0 ? (
+                              <button
+                                type="button"
+                                className="whitespace-nowrap text-gray-500 hover:text-primary"
+                                onClick={() => toggleComponents(item.id)}
+                              >
+                                {expandedComponents.has(item.id)
+                                  ? `${tCommon('hide')} ${tCommon('details')}`
+                                  : tCommon('viewDetail')}
+                              </button>
+                            ) : item.productId ? (
+                              <Link
+                                to={`/products/${item.productId}`}
+                                className="whitespace-nowrap text-gray-500 hover:text-primary"
+                              >
+                                {tCommon('viewDetail')}
+                              </Link>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="whitespace-nowrap font-medium text-amber-600 hover:underline"
+                              onClick={() => handleRemove(item)}
+                            >
+                              {t('removeItem')}
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
@@ -519,10 +582,26 @@ export default function CartPage() {
 
               <button
                 onClick={() => navigate('/checkout')}
-                className="w-full bg-rose-600 text-white py-3 rounded-full font-bold text-lg hover:bg-rose-700 transition-colors mt-2"
+                className="hidden w-full min-h-11 rounded-xl bg-primary py-3 font-semibold text-white transition-colors hover:bg-primary-hover md:block"
               >
                 {t('confirmOrder')}
               </button>
+            </div>
+          )}
+
+          {cart && cart.items.length > 0 && (
+            <div
+              className={`fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-surface/95 px-4 py-3 shadow-[0_-8px_24px_rgba(28,25,23,0.08)] backdrop-blur transition-transform duration-300 will-change-transform motion-reduce:transition-none md:hidden ${
+                actionBarHidden ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+              }`}
+            >
+              <div className="mx-auto flex max-w-7xl items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-text-subtle">{t('grandTotal')}</p>
+                  <p className="text-lg font-bold text-primary">{finalTotal.toLocaleString('vi-VN')} <span className="underline">{tCommon('currency')}</span></p>
+                </div>
+                <button onClick={() => navigate('/checkout')} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-white">{t('confirmOrder')}</button>
+              </div>
             </div>
           )}
         </div>
@@ -531,73 +610,37 @@ export default function CartPage() {
         {suggestions.length > 0 && (
           <div
             id="cart-suggestion"
-            className="w-full md:w-[380px] bg-white rounded-3xl shadow p-6 flex-shrink-0 border"
+            className="w-full md:w-[420px] bg-surface rounded-3xl shadow-sm p-5 sm:p-6 flex-shrink-0 border border-border"
           >
-            <h2 id="suggestion-title" className="text-lg font-semibold mb-1">
+            <h2 id="suggestion-title" className="text-lg font-semibold mb-1 text-text">
               {t('suggestedItems')}
             </h2>
-            <p className="text-xs text-gray-400 mb-4">{t('suggestedSubtitle')}</p>
-            <div
-              id="suggestion-list"
-              className="divide-y max-h-[calc(100vh-240px)] overflow-y-auto"
-            >
+            <p className="text-xs text-text-muted mb-4">{t('suggestedSubtitle')}</p>
+            <div id="suggestion-list" className="grid grid-cols-2 gap-3 max-h-[calc(100vh-240px)] overflow-y-auto pr-1">
               {suggestions.map((p) => {
                 const flashSale = flashSaleMap[p.id];
-                const displayPrice = flashSale
-                  ? flashSale.salePrice
-                  : (p.effectivePrice ?? p.price);
-                const hasDiscount = displayPrice < p.price;
-
                 return (
-                <div key={p.id} className={`flex gap-3 py-4 items-center ${flashSale ? 'rounded-lg border border-orange-200 bg-orange-50/30 px-2 -mx-2' : ''}`}>
-                  <button
-                    onClick={() => navigate(`/products/${p.slug}`)}
-                    className="w-16 h-16 bg-gray-100 rounded-lg flex-shrink-0 overflow-hidden hover:opacity-80 transition-opacity"
-                  >
-                    {p.imageUrl ? (
-                      <img
-                        src={getImageUrl(p.imageUrl)}
-                        alt={p.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-300 text-xs">
-                        No img
-                      </div>
-                    )}
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <button
-                      onClick={() => navigate(`/products/${p.slug}`)}
-                      className="font-semibold text-sm text-gray-800 leading-tight line-clamp-2 text-left hover:text-rose-600 transition-colors w-full"
-                    >
-                      {p.name}
-                    </button>
-                    {flashSale && (
-                      <div className="mt-0.5">
-                        <FlashSaleBadge item={flashSale} onExpire={() => expireItem(p.id)} />
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="text-rose-600 font-bold text-sm">
-                        {formatPrice(displayPrice)}
-                      </span>
-                      {hasDiscount && (
-                        <span className="text-gray-400 text-xs line-through">
-                          {formatPrice(p.price)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      disabled={addingId === p.id}
-                      onClick={() => handleAddSuggestion(p)}
-                      className="mt-2 flex items-center gap-1.5 border border-rose-500 text-rose-600 rounded-full px-3 py-1 text-xs font-semibold hover:bg-rose-50 transition-colors disabled:opacity-50"
-                    >
-                      <FiShoppingCart size={12} />
-                      {addingId === p.id ? tProduct('adding') : tProduct('addItem')}
-                    </button>
-                  </div>
-                </div>
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    variant="compact"
+                    flashSale={flashSale}
+                    onFlashSaleExpire={() => expireItem(p.id)}
+                    action={
+                      <button
+                        disabled={addingId === p.id}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleAddSuggestion(p);
+                        }}
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-primary/30 text-primary px-3 py-2 text-xs font-semibold hover:bg-primary-soft transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <FiShoppingCart size={13} aria-hidden="true" />
+                        {addingId === p.id ? tProduct('adding') : p.hasSizes ? tProduct('selectSize') : tProduct('addItem')}
+                      </button>
+                    }
+                  />
                 );
               })}
             </div>

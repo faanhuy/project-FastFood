@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { geographyService } from '@/services/geographyService';
 import type { Province, Ward } from '@/types/geography';
+import AdminSelect from '@/components/admin/ui/AdminSelect';
 
 export interface AddressSelection {
   provinceId: number;
@@ -21,7 +22,6 @@ export function AddressSelector({ value, onChange, disabled = false }: AddressSe
   const { t } = useTranslation('cart');
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [wards, setWards] = useState<Ward[]>([]);
-  const [wardFilter, setWardFilter] = useState('');
   const [selectedProvinceId, setSelectedProvinceId] = useState<number | ''>(value?.provinceId ?? '');
   const [selectedWardId, setSelectedWardId] = useState<number | ''>(value?.wardId ?? '');
   const [street, setStreet] = useState(value?.street ?? '');
@@ -41,6 +41,7 @@ export function AddressSelector({ value, onChange, disabled = false }: AddressSe
       return;
     }
     wardToPreserve.current = value?.wardId ?? '';
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedProvinceId(value?.provinceId ?? '');
     setSelectedWardId(value?.wardId ?? '');
     setStreet(value?.street ?? '');
@@ -48,26 +49,24 @@ export function AddressSelector({ value, onChange, disabled = false }: AddressSe
 
   useEffect(() => {
     if (!selectedProvinceId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setWards([]);
       return;
     }
     geographyService.getWardsByProvince(selectedProvinceId).then(setWards);
-    // Nếu đang load từ value có sẵn (edit mode), giữ nguyên ward đã chọn
     if (wardToPreserve.current) {
       wardToPreserve.current = '';
     } else {
       setSelectedWardId('');
-      setWardFilter('');
     }
   }, [selectedProvinceId]);
 
-  const handleProvinceChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = e.target.value ? Number(e.target.value) : '';
-    setSelectedProvinceId(id);
+  const handleProvinceChange = (next: string | null) => {
+    setSelectedProvinceId(next ? Number(next) : '');
   };
 
-  const handleWardChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = e.target.value ? Number(e.target.value) : '';
+  const handleWardChange = (next: string | null) => {
+    const id = next ? Number(next) : '';
     setSelectedWardId(id);
     if (id && selectedProvinceId) {
       const province = provinces.find((p) => p.id === selectedProvinceId);
@@ -101,65 +100,48 @@ export function AddressSelector({ value, onChange, disabled = false }: AddressSe
     }
   };
 
-  const filteredWards = wardFilter
-    ? wards.filter((w) => w.name.toLowerCase().includes(wardFilter.toLowerCase()))
-    : wards;
+  const fieldClass =
+    'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30 disabled:bg-gray-50 disabled:text-gray-400';
 
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">{t('addressProvince')}</label>
-        <select
-          value={selectedProvinceId}
+        <label className="mb-1 block text-sm font-medium text-gray-700">{t('addressProvince')}</label>
+        <AdminSelect
+          options={provinces.map((p) => ({ value: String(p.id), label: p.name }))}
+          value={selectedProvinceId ? String(selectedProvinceId) : null}
           onChange={handleProvinceChange}
+          placeholder={t('selectProvince')}
+          searchable
+          clearable={false}
           disabled={disabled}
-          className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">{t('selectProvince')}</option>
-          {provinces.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       {selectedProvinceId && (
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">{t('addressWard')}</label>
-          <input
-            type="text"
-            placeholder={t('searchWard')}
-            value={wardFilter}
-            onChange={(e) => setWardFilter(e.target.value)}
-            disabled={disabled}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm mb-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <select
-            value={selectedWardId}
+          <label className="mb-1 block text-sm font-medium text-gray-700">{t('addressWard')}</label>
+          <AdminSelect
+            options={wards.map((w) => ({ value: String(w.id), label: w.name }))}
+            value={selectedWardId ? String(selectedWardId) : null}
             onChange={handleWardChange}
+            placeholder={t('selectWard')}
+            searchable
+            clearable={false}
             disabled={disabled}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">{t('selectWard')}</option>
-            {filteredWards.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       )}
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">{t('addressStreet')}</label>
+        <label className="mb-1 block text-sm font-medium text-gray-700">{t('addressStreet')}</label>
         <input
           type="text"
           placeholder={t('streetPlaceholder')}
           value={street}
           onChange={handleStreetChange}
           disabled={disabled}
-          className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className={fieldClass}
         />
       </div>
     </div>

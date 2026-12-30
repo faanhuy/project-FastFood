@@ -23,9 +23,11 @@ import StoreSelectorModal from '../components/StoreSelectorModal';
 import { AddressSelector } from '../components/AddressSelector';
 import { useStoreSelectionStore } from '../store/useStoreSelectionStore';
 import { useFlashSaleMap } from '../hooks/useFlashSaleMap';
+import { useMobileActionBarHidden } from '../hooks/useMobileActionBarHidden';
 import { formatPrice } from '../utils/formatters';
 
 export default function CheckoutPage() {
+  const actionBarHidden = useMobileActionBarHidden();
   const { t } = useTranslation('cart');
   const { t: tCommon } = useTranslation('common');
   const { t: tToast } = useTranslation('toast');
@@ -237,7 +239,7 @@ export default function CheckoutPage() {
   }, [maxRedeemablePoints]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-36 md:pb-0">
       <Navbar />
       <div className="max-w-4xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold mb-6">{t('checkoutTitle')}</h1>
@@ -517,27 +519,34 @@ export default function CheckoutPage() {
                   />
                 </div>
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/cart')}
-                    className="flex-1 border border-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-50 flex items-center justify-center gap-2 text-sm"
-                  >
-                    <FiArrowLeft size={16} />
-                    {tCommon('cart')}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading || cartLoading || !cart || cart.items.length === 0}
-                    className="flex-1 bg-rose-600 text-white py-2 rounded-lg hover:bg-rose-700 disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2"
-                  >
-                    <FiShoppingBag size={16} />
-                    {loading
-                      ? paymentMethod === 'VNPay' ? t('redirectingToVNPay') : tCommon('processing')
-                      : paymentMethod === 'VNPay' ? t('vnpayLabel')
-                      : paymentMethod === 'BankTransfer' ? t('placeOrderAndTransfer')
-                      : t('confirmOrder')}
-                  </button>
+                <div className="h-24 md:hidden" aria-hidden="true" />
+                <div
+                  className={`fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-surface/95 p-4 shadow-[0_-8px_24px_rgba(28,25,23,0.08)] backdrop-blur transition-transform duration-300 will-change-transform motion-reduce:transition-none md:static md:translate-y-0 md:border-0 md:bg-transparent md:p-0 md:opacity-100 md:pointer-events-auto md:shadow-none ${
+                    actionBarHidden ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+                  }`}
+                >
+                  <div className="mx-auto flex max-w-7xl gap-3 md:max-w-none">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/cart')}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-muted"
+                    >
+                      <FiArrowLeft size={16} />
+                      {tCommon('cart')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading || cartLoading || !cart || cart.items.length === 0}
+                      className="inline-flex min-h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                    >
+                      <FiShoppingBag size={16} />
+                      {loading
+                        ? paymentMethod === 'VNPay' ? t('redirectingToVNPay') : tCommon('processing')
+                        : paymentMethod === 'VNPay' ? t('vnpayLabel')
+                        : paymentMethod === 'BankTransfer' ? t('placeOrderAndTransfer')
+                        : t('confirmOrder')}
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>

@@ -21,7 +21,7 @@
   "trackingHeader": "Track your orders",
   "statProcessing": "Processing",
   "statDelivered": "Delivered",
-  "statCurrentPage": "Current page",
+  "statCurrentPage": "Total spent",
   "placeNewOrder": "Place new order",
   "itemCount": "{{count}} item(s)",
   "orderNow": "Order now",

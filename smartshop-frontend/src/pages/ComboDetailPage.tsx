@@ -1,30 +1,47 @@
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FiArrowLeft } from 'react-icons/fi';
+import toast from 'react-hot-toast';
+import { FiArrowLeft, FiChevronRight, FiMapPin, FiShare2, FiShoppingBag } from 'react-icons/fi';
 import { comboService } from '../services/comboService';
 import { cartService } from '../services/cartService';
+import { storeService } from '../services/storeService';
 import { useAuthStore } from '../store/authStore';
+import { useStoreSelectionStore } from '../store/useStoreSelectionStore';
 import { formatPrice, formatDate } from '../utils/formatters';
 import { getImageUrl } from '../utils/imageUrl';
 import { getApiError } from '../utils/errorHandler';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import { PageLoading } from '../components/ui';
+import ProductDetailLayout from '../components/ProductDetailLayout';
+import ExpandableDescription from '../components/ExpandableDescription';
+import StoreSelectorModal from '../components/StoreSelectorModal';
+import ImageGallery from '../components/ImageGallery';
+import ProductReviews from '../components/ProductReviews';
+import RecommendationCarousel from '../components/RecommendationCarousel';
+import { Badge, PriceTag, PageLoading } from '../components/ui';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { useAuthGate } from '../hooks/useAuthGate';
 import type { ComboDto } from '../types/promotion';
+import type { StockInfo } from '../types/store';
+import type { ProductImageDto } from '../types/product';
 
 export default function ComboDetailPage() {
   const { t } = useTranslation(['product', 'toast', 'common']);
+  const requireAuth = useAuthGate();
   const { id } = useParams<{ id: string }>();
-  const location = useLocation();
-  const { user, refreshCartCount } = useAuthStore();
+  const { status, refreshCartCount } = useAuthStore();
+  const { selectedStore, fetchStores } = useStoreSelectionStore();
 
   const [combo, setCombo] = useState<ComboDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [descExpanded, setDescExpanded] = useState(false);
+  const [storeModalOpen, setStoreModalOpen] = useState(false);
+
+  // Tồn kho của từng sản phẩm trong combo (key = productId)
+  const [itemStock, setItemStock] = useState<Record<string, StockInfo | null>>({});
+  const [stockLoading, setStockLoading] = useState(false);
+
+  usePageMeta({ title: combo?.title });
 
   useEffect(() => {
     if (!id) return;
@@ -34,10 +51,138 @@ export default function ComboDetailPage() {
       .then(setCombo)
       .catch(() => setError(t('comboNotFound')))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, t]);
+
+  const items = useMemo(() => combo?.items ?? [], [combo]);
+  const itemIds = useMemo(() => Array.from(new Set(items.map((i) => i.productId))), [items]);
+
+  // Ảnh combo (dùng trực tiếp imageUrl nếu không có image nào)
+  const comboImages: ProductImageDto[] = useMemo(() => {
+    if (!combo?.imageUrl) return [];
+    return [{ id: combo.id, productId: combo.id, imageUrl: combo.imageUrl, isPrimary: true, sortOrder: 0 }];
+  }, [combo]);
+
+  useEffect(() => {
+    fetchStores().catch(() => {});
+  }, [fetchStores]);
+
+  useEffect(() => {
+    if (!selectedStore || itemIds.length === 0) {
+      setItemStock({});
+      setStockLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setStockLoading(true);
+    Promise.all(
+      itemIds.map(async (productId) => {
+        try {
+          const stock = await storeService.getProductStock(selectedStore.id, productId);
+          return [productId, stock] as const;
+        } catch {
+          return [productId, null] as const;
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      setItemStock(Object.fromEntries(results));
+      setStockLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedStore, itemIds]);
+
+  if (status === 'loading') {
+    return <PageLoading fullScreen label={t('common:loading')} />;
+  }
+
+  if (loading) {
+    return <PageLoading fullScreen label={t('common:loading')} />;
+  }
+
+  if (error || !combo) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-text-muted">{error ?? t('comboNotFound')}</p>
+        <Link to="/products" className="inline-flex min-h-11 items-center gap-2 text-primary hover:text-primary-hover">
+          <FiArrowLeft size={18} />
+          {t('backToList')}
+        </Link>
+      </div>
+    );
+  }
+
+  // ---------- Derived data ----------
+  const isActive = combo.isCurrentlyActive && combo.isActive;
+  const realtimeOriginal = combo.currentOriginalPrice > 0 ? combo.currentOriginalPrice : combo.originalPrice;
+  const discountPercent =
+    realtimeOriginal > combo.salePrice ? Math.round(((realtimeOriginal - combo.salePrice) / realtimeOriginal) * 100) : 0;
+  const displayPrice = combo.salePrice;
+  const strikePrice = realtimeOriginal > displayPrice ? realtimeOriginal : null;
+
+  const hasStockMissing = itemIds.some((pid) => itemStock[pid] === null);
+  const hasStockZero = items.some((it) => {
+    const stock = itemStock[it.productId];
+    return stock !== undefined && stock !== null && stock.quantity === 0;
+  });
+  const totalAvailable = items.reduce((sum, it) => {
+    const stock = itemStock[it.productId];
+    return sum + (stock ? stock.quantity : 0);
+  }, 0);
+
+  // Combo chỉ mua được khi có dữ liệu tồn kho của mọi món và mọi món đều còn hàng
+  const canPurchase =
+    !!combo && isActive && items.length > 0 && !!selectedStore && !stockLoading && !hasStockMissing && !hasStockZero;
+
+  const disabled = adding || !isActive || !canPurchase;
+
+  // Nhãn nút CTA: khi không thể mua (thiếu/hết tồn kho, chưa chọn chi nhánh, combo không hoạt động) hiển thị rõ lý do
+  const ctaLabel = adding
+    ? t('adding')
+    : !isActive
+      ? t('comboInactiveMessage')
+      : !canPurchase
+        ? (!selectedStore
+            ? t('selectBranchForStock')
+            : stockLoading
+              ? t('checkingStock')
+              : hasStockMissing
+                ? t('noStockInfo')
+                : t('outOfStockAtBranch'))
+        : t('addComboToCart');
+
+  let validityText = '';
+  if (combo.startsAt) {
+    validityText = t('from', { date: formatDate(combo.startsAt) });
+    if (combo.endsAt) {
+      validityText += ` ${t('to', { date: formatDate(combo.endsAt!) })}`;
+    } else {
+      validityText += ` ${t('noExpiry')}`;
+    }
+  }
+  const now = new Date();
+  const endDate = combo.endsAt ? new Date(combo.endsAt) : null;
+  const daysLeft = endDate ? Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 0;
+  const daysLeftText = daysLeft > 0 ? t('daysRemaining', { count: daysLeft }) : '';
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: combo.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success(t('shareCopied'));
+    } catch {
+      toast.error(t('shareFailed'));
+    }
+  };
 
   const handleAddToCart = async () => {
-    if (!combo) return;
+    if (!combo || !canPurchase) return;
+    if (!requireAuth({ type: 'combo', comboId: combo.id, quantity: 1, redirectTo: '/cart' })) return;
     setAdding(true);
     try {
       await cartService.addComboToCart(combo.id, 1);
@@ -50,227 +195,238 @@ export default function ComboDetailPage() {
     }
   };
 
-  if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from: location.pathname + location.search }}
-      />
-    );
-  }
+  // ---------- Derived UI nodes ----------
+  const breadcrumbNode = (
+    <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-xs text-text-muted">
+      <Link
+        to="/products"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface ring-1 ring-border text-text hover:text-primary md:hidden"
+        aria-label={t('backToList')}
+      >
+        <FiArrowLeft size={16} aria-hidden="true" />
+      </Link>
+      <Link to="/" className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {t('breadcrumbHome')}
+      </Link>
+      <FiChevronRight size={13} aria-hidden="true" className="shrink-0 opacity-60" />
+      <span className="min-w-0 flex-1 truncate font-medium text-text" aria-current="page">{combo.title}</span>
+    </nav>
+  );
 
-  if (loading) {
-    return (
-      <>
-        <Navbar>
-          <Link to="/products" className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-sm">
-            <FiArrowLeft size={16} />
-            {t('backToList')}
-          </Link>
-        </Navbar>
-        <div className="flex-1 max-w-4xl mx-auto px-4 py-8">
-          <PageLoading label={t('common:loading')} />
-        </div>
-        <Footer />
-      </>
-    );
-  }
+  const heroNode = (
+    <div className="rounded-3xl border-2 border-white bg-surface p-4 shadow-[0_14px_36px_-20px_rgba(190,18,60,0.28)] sm:p-6 lg:grid lg:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:items-start lg:gap-8">
+      {/* Media Gallery */}
+      <div className="lg:sticky lg:top-4">
+        {comboImages.length > 0 ? (
+          <ImageGallery
+            images={comboImages}
+            productName={combo.title}
+            badge={
+              discountPercent > 0 ? (
+                <Badge variant="sale" size="sm" className="font-bold">-{discountPercent}%</Badge>
+              ) : null
+            }
+          />
+        ) : combo.imageUrl ? (
+          <div className="group bg-[#fbf6f2] dark:bg-surface-sunken rounded-2xl aspect-square flex items-center justify-center overflow-hidden ring-1 ring-border/60">
+            <img src={getImageUrl(combo.imageUrl)} alt={combo.title} className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
+          </div>
+        ) : (
+          <div className="bg-[#fbf6f2] dark:bg-surface-sunken rounded-2xl aspect-square flex items-center justify-center text-text-subtle">
+            <FiShoppingBag size={44} aria-hidden="true" />
+          </div>
+        )}
+      </div>
 
-  if (error || !combo) {
-    return (
-      <>
-        <Navbar>
-          <Link to="/products" className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-sm">
-            <FiArrowLeft size={16} />
-            {t('backToList')}
-          </Link>
-        </Navbar>
-        <div className="flex-1 max-w-4xl mx-auto px-4 py-8">
-          <div className="bg-white rounded-lg shadow p-6 text-center">
-            <p className="text-red-600 mb-4">{error || t('comboNotFound')}</p>
-            <Link to="/products" className="text-blue-600 hover:text-blue-700">
-              {t('backToProducts')}
-            </Link>
+      {/* Thông tin & hành động */}
+      <div className="mt-4 flex min-w-0 flex-col md:mt-0">
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="text-xl font-extrabold leading-snug text-text sm:text-2xl">{combo.title}</h1>
+          <div className="flex shrink-0 items-center gap-1" data-no-card-press>
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label={t('share')}
+              title={t('share')}
+              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-primary-soft/70 text-primary transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <FiShare2 size={18} aria-hidden="true" />
+            </button>
           </div>
         </div>
-        <Footer />
-      </>
-    );
-  }
+        <div className="flex items-center gap-2 mb-2">
+          {isActive ? (
+            <span className="inline-block bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
+              {t('comboActive')}
+            </span>
+          ) : (
+            <span className="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-3 py-1 rounded-full">
+              {t('comboInactive')}
+            </span>
+          )}
+        </div>
 
-  const realtimeOriginal = combo.currentOriginalPrice > 0 ? combo.currentOriginalPrice : combo.originalPrice;
-  const discountPercent = realtimeOriginal > combo.salePrice
-    ? Math.round(((realtimeOriginal - combo.salePrice) / realtimeOriginal) * 100)
-    : 0;
+        <div className="mt-3 flex items-baseline gap-3 flex-wrap">
+          <PriceTag price={displayPrice} originalPrice={strikePrice} size="lg" showDiscount className="mt-0" />
+        </div>
 
-  const endDate = combo.endsAt ? new Date(combo.endsAt) : null;
-  const now = new Date();
-  const isActive = combo.isCurrentlyActive && combo.isActive;
+        {/* Đoạn giới thiệu ngắn (mô tả combo) */}
+        {combo.description ? (
+          <div className="mt-4 rounded-2xl border border-border bg-surface/60 p-4">
+            <ExpandableDescription text={combo.description} />
+          </div>
+        ) : null}
 
-  let validityText = '';
-  if (combo.startsAt) {
-    validityText = t('from', { date: formatDate(combo.startsAt) });
-    if (endDate) {
-      validityText += ` ${t('to', { date: formatDate(combo.endsAt!) })}`;
-    } else {
-      validityText += ` ${t('noExpiry')}`;
-    }
-  }
+        {/* Các món trong combo dưới dạng chip */}
+        {items.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {items.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-primary ring-1 ring-rose-200"
+              >
+                {item.sizeLabel ? `${item.productName} (${item.sizeLabel})` : item.productName}
+                <span className="opacity-60">{t('itemQuantity', { count: item.quantity })}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
-  const daysLeft = endDate ? Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 0;
-  const daysLeftText = daysLeft > 0 ? t('daysRemaining', { count: daysLeft }) : '';
+        {/* Thông tin hiệu lực & tồn kho */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          {validityText ? <p className="text-text-muted">{validityText}</p> : null}
+          {daysLeftText ? <p className="font-medium text-orange-600">{daysLeftText}</p> : null}
+          {!selectedStore ? (
+            <button
+              type="button"
+              onClick={() => setStoreModalOpen(true)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-semibold text-amber-800 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <FiMapPin size={15} aria-hidden="true" />
+              {t('selectBranchForStock')}
+            </button>
+          ) : stockLoading ? (
+            <span className="text-text-muted">{t('checkingStock')}</span>
+          ) : hasStockMissing ? (
+            <span className="text-text-muted">{t('noStockInfo')}</span>
+          ) : hasStockZero ? (
+            <span className="inline-flex items-center rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-primary ring-1 ring-rose-200">
+              {t('outOfStockAtBranch')}
+            </span>
+          ) : (
+            <span className="text-emerald-700 font-medium">
+              {t('inStockAt', { store: selectedStore.name, count: totalAvailable })}
+            </span>
+          )}
+        </div>
 
-  return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      <Navbar>
-        <Link to="/products" className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-sm">
-          <FiArrowLeft size={16} />
-          {t('backToList')}
-        </Link>
-      </Navbar>
+        {/* CTA desktop/tablet */}
+        <div className="mt-6 hidden lg:block">
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={disabled}
+            className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 px-4 text-sm font-bold text-white shadow-lg shadow-rose-900/15 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:from-stone-200 disabled:via-stone-200 disabled:to-stone-200 disabled:text-stone-400 disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {ctaLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
-      <main className="flex-1 max-w-4xl mx-auto px-4 py-8 w-full">
-        <div className="bg-white rounded-2xl shadow p-6">
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
-            {/* Image Section */}
-            <div className="md:col-span-2 flex items-start justify-center">
-              <div className="bg-gray-100 rounded-lg w-full aspect-square flex items-center justify-center overflow-hidden">
-                {combo.imageUrl ? (
-                  <img
-                    src={getImageUrl(combo.imageUrl)}
-                    alt={combo.name}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <span className="text-6xl text-gray-300">📦</span>
-                )}
-              </div>
-            </div>
+  // Tổng giá của các món (giá lẻ) để so với giá combo
+  const totalUnitValue = items.reduce((sum, it) => sum + it.currentUnitPrice * it.quantity, 0);
 
-            {/* Info Section */}
-            <div className="md:col-span-3 flex flex-col justify-between">
-              {/* Status Badge */}
-              <div className="flex items-center gap-2 mb-2">
-                {isActive ? (
-                  <span className="inline-block bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
-                    {t('comboActive')}
+  const itemsNode = (
+    <>
+      {items.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-2xl font-bold text-text mb-4">{t('itemsInCombo')}</h2>
+          {/* Combo Breakdown Cards / Soft Pill Grid */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-2xl border border-border bg-gradient-to-b from-surface to-primary-soft/20 p-4 transition-colors hover:border-primary/40"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft/70 text-primary">
+                    <FiShoppingBag size={18} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-text">{item.productName}</p>
+                    {item.sizeLabel && (
+                      <p className="text-xs text-text-subtle mt-0.5">{t('sizeLabel', { label: item.sizeLabel })}</p>
+                    )}
+                  </div>
+                  <span className="text-sm font-medium text-text-muted shrink-0">
+                    {t('itemQuantity', { count: item.quantity })}
                   </span>
-                ) : (
-                  <span className="inline-block bg-gray-100 text-gray-600 text-xs font-semibold px-3 py-1 rounded-full">
-                    {t('comboInactive')}
-                  </span>
-                )}
-              </div>
-
-              {/* Title & Name */}
-              <div className="mb-4">
-                <h1 className="text-3xl font-bold text-gray-900">{combo.title}</h1>
-                <p className="text-gray-500 text-lg mt-1">{combo.name}</p>
-              </div>
-
-              {/* Price Section */}
-              <div className="mb-6">
-                <div className="flex items-baseline gap-3 flex-wrap">
-                  <span className="text-4xl font-bold text-rose-600">
-                    {formatPrice(combo.salePrice)}
-                  </span>
-                  {discountPercent > 0 && (
-                    <span className="inline-block bg-red-100 text-red-700 font-semibold px-3 py-1 rounded-full text-sm">
-                      -{discountPercent}%
+                </div>
+                <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-bold text-primary">{formatPrice(item.currentUnitPrice)}</span>
+                  {item.currentUnitPrice !== item.unitPriceSnapshot && (
+                    <span className="text-xs text-text-subtle line-through">
+                      {formatPrice(item.unitPriceSnapshot)}
                     </span>
                   )}
                 </div>
-                {realtimeOriginal > combo.salePrice && (
-                  <p className="mt-1 text-gray-400 line-through text-base">
-                    {formatPrice(realtimeOriginal)}
-                  </p>
-                )}
-                {discountPercent > 0 && (
-                  <p className="mt-1 text-sm text-green-600 font-medium">
-                    {t('savings', { amount: formatPrice(realtimeOriginal - combo.salePrice) })}
-                  </p>
-                )}
               </div>
-
-              {/* Validity & Days Left */}
-              <div className="mb-6">
-                <p className="text-sm text-gray-600 mb-1">{validityText}</p>
-                {daysLeftText && (
-                  <p className="text-sm font-medium text-orange-600">{daysLeftText}</p>
-                )}
-              </div>
-
-              {/* Description */}
-              {combo.description && (
-                <div className="mb-6">
-                  <div
-                    className={`text-gray-700 text-sm leading-relaxed whitespace-pre-line overflow-hidden transition-all duration-300 ${
-                      descExpanded ? '' : 'line-clamp-4'
-                    }`}
-                  >
-                    {combo.description}
-                  </div>
-                  {combo.description.length > 200 && (
-                    <button
-                      onClick={() => setDescExpanded(v => !v)}
-                      className="mt-1 text-xs text-orange-500 hover:text-orange-600 font-medium"
-                    >
-                      {descExpanded ? t('collapse') : t('expand')}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Add to Cart Button */}
-              <button
-                onClick={handleAddToCart}
-                disabled={adding || !isActive}
-                className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 disabled:text-gray-500 text-white font-semibold py-3 rounded-lg transition-colors"
-              >
-                {adding ? t('adding') : !isActive ? t('comboInactiveMessage') : t('addComboToCart')}
-              </button>
-            </div>
+            ))}
+          </div>
+          {/* Tổng kết giá trị combo (giá lẻ vs giá combo nếu có) */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-4 text-sm">
+            <span className="text-text-muted">
+              {t('itemsTotal')}: {formatPrice(totalUnitValue)}
+            </span>
+            {totalUnitValue !== displayPrice && (
+              <span className="font-semibold text-primary">
+                {t('comboPrice')}: {formatPrice(displayPrice)}
+              </span>
+            )}
           </div>
         </div>
+      )}
+    </>
+  );
 
-        {/* Items in Combo */}
-        {combo.items && combo.items.length > 0 && (
-          <div className="mt-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">{t('itemsInCombo')}</h2>
-            <div className="space-y-3">
-              {combo.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-xl border border-gray-200 hover:border-orange-200 px-4 py-3 flex items-center justify-between transition-colors"
-                >
-                  <div className="flex-1">
-                    <p className="text-gray-900 font-medium">{item.productName}</p>
-                    {item.sizeLabel && (
-                      <p className="text-xs text-gray-500 mt-0.5">{t('sizeLabel', { label: item.sizeLabel })}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-4 ml-4 shrink-0">
-                    <span className="text-sm text-gray-500">x{item.quantity}</span>
-                    <div className="text-right min-w-[110px]">
-                      <p className="text-sm font-medium text-gray-900">
-                        {formatPrice(item.currentUnitPrice)}
-                      </p>
-                      {item.currentUnitPrice !== item.unitPriceSnapshot && (
-                        <p className="text-xs text-gray-400 line-through">
-                          {formatPrice(item.unitPriceSnapshot)}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </main>
-
-      <Footer />
+  const stickyBarNode = (
+    <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-surface/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-[0_-8px_24px_rgba(28,25,23,0.08)] backdrop-blur md:hidden">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-right">
+          <p className="text-[11px] text-text-subtle">{t('price')}: {formatPrice(displayPrice)}</p>
+          <p className="text-base font-extrabold text-primary">{formatPrice(displayPrice)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          disabled={disabled}
+          className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border-2 border-primary text-sm font-bold text-primary disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-stone-100 disabled:text-stone-400"
+        >
+          {adding ? t('adding') : ctaLabel}
+        </button>
+      </div>
     </div>
+  );
+
+  // Chỉ render 1 khối Đánh giá + 1 khối Sản phẩm gợi ý (dùng productId của món đầu tiên)
+  const reviewProductId = items[0]?.productId ?? null;
+
+  return (
+    <ProductDetailLayout
+      breadcrumb={breadcrumbNode}
+      stickyBar={stickyBarNode}
+      storeModal={<StoreSelectorModal isOpen={storeModalOpen} onClose={() => setStoreModalOpen(false)} />}
+    >
+      {heroNode}
+      {itemsNode}
+      {reviewProductId ? (
+        <>
+          <ProductReviews productId={reviewProductId} />
+          <RecommendationCarousel productId={reviewProductId} />
+        </>
+      ) : null}
+    </ProductDetailLayout>
   );
 }

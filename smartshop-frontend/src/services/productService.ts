@@ -71,13 +71,13 @@ export const productService = {
 
   bulkUpdateProducts: async (productIds: string[], action: 'activate' | 'deactivate' | 'delete'): Promise<BulkActionResult> => {
     const { data } = await api.post<ApiResponse<BulkActionResult>>('/products/bulk-actions', { productIds, action });
-    return data.data;
+    return data.data ?? [];
   },
 };
 
 export const categoryService = {
   getCategories: async () => {
     const { data } = await api.get<ApiResponse<CategoryDto[]>>('/categories');
-    return data.data;
+    return data.data ?? [];
   },
 };

@@ -1,12 +1,16 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { FiShoppingBag } from 'react-icons/fi';
 import type { CatalogItemDto } from '../types/catalog';
 import { formatPrice } from '../utils/formatters';
 import { getImageUrl } from '../utils/imageUrl';
+import { isCutoutImage } from '../config/site';
 import { cartService } from '../services/cartService';
 import { getApiError } from '../utils/errorHandler';
+import { useTiltCard } from '../hooks/useTiltCard';
+import { Badge, Button } from './ui';
 
 interface ComboCardProps {
   combo: CatalogItemDto;
@@ -15,9 +19,12 @@ interface ComboCardProps {
 export default function ComboCard({ combo }: ComboCardProps) {
   const { t } = useTranslation(['product', 'toast']);
   const [adding, setAdding] = useState(false);
+  const tilt = useTiltCard<HTMLAnchorElement>();
+  const cutout = isCutoutImage(combo.imageUrl);
 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setAdding(true);
     try {
       await cartService.addComboToCart(combo.id, 1);
@@ -48,56 +55,49 @@ export default function ComboCard({ combo }: ComboCardProps) {
   return (
     <Link
       to={`/combos/${combo.id}`}
-      className="relative bg-white rounded-xl shadow-sm hover:shadow-lg hover:-translate-y-1 hover:border-orange-200 border border-transparent transition-all duration-200 p-3 flex flex-col group cursor-pointer"
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className="card-spotlight group relative flex h-full flex-col rounded-2xl border border-border bg-surface p-3 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4"
     >
-      {/* COMBO Badge */}
-      <span className="absolute left-2 top-2 rounded-full bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold text-white uppercase tracking-wide">
-        Combo
-      </span>
-
-      {/* Image */}
-      <div className="bg-gray-100 rounded-lg h-36 flex items-center justify-center mb-3 overflow-hidden">
+      <div className="relative mb-3 aspect-square overflow-hidden rounded-xl bg-[#fbf6f2] dark:bg-surface-sunken">
         {combo.imageUrl ? (
-          <img src={getImageUrl(combo.imageUrl)} alt={combo.name} className="h-full w-full object-contain" />
+          <img src={getImageUrl(combo.imageUrl)} alt={combo.name} loading="lazy" decoding="async" className={`card-zoom-media h-full w-full transition-transform duration-[600ms] ease-out motion-reduce:transition-none ${cutout ? "object-contain p-4 drop-shadow-[0_18px_20px_rgba(28,25,23,0.18)]" : "object-cover"}`} />
         ) : (
-          <span className="text-gray-300 text-4xl">📦</span>
+          <div className="flex h-full w-full items-center justify-center text-text-subtle/40">
+            <FiShoppingBag size={40} aria-hidden="true" />
+          </div>
         )}
+        <div className="card-spotlight-glow pointer-events-none absolute inset-0 z-[1]" aria-hidden="true" />
+        <div className="card-spotlight-shine pointer-events-none absolute inset-0 z-[2]" aria-hidden="true" />
+        <div className="card-quick-peek pointer-events-none absolute inset-x-0 bottom-0 z-[3] bg-gradient-to-t from-black/55 via-black/20 to-transparent px-3 pb-3 pt-8">
+          <p className="text-[11px] font-medium text-white/95">{t('quickView', { defaultValue: 'Xem nhanh' })}{combo.comboItemCount ? ` · ${t('itemCount', { count: combo.comboItemCount })}` : ''}</p>
+        </div>
+        {discountPercent && discountPercent > 0 && (
+          <Badge variant="sale" size="sm" className="pointer-events-none absolute left-2 top-2 z-[5] font-bold">-{discountPercent}%</Badge>
+        )}
+        <Badge variant="accent" size="sm" className="pointer-events-none absolute right-2 top-2 z-[5] bg-amber-500 text-white">Combo</Badge>
       </div>
 
-      {/* Combo Name */}
-      <p className="text-sm font-medium text-gray-800 line-clamp-2 flex-1">{combo.name}</p>
+      <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-text">{combo.name}</p>
 
-      {/* Combo Item Count */}
-      {combo.comboItemCount && (
-        <p className="text-xs text-gray-500 mt-0.5">{t('itemCount', { count: combo.comboItemCount })}</p>
-      )}
-
-      {/* Price Section */}
-      <div className="mt-2">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-rose-600 font-bold text-sm">{formatPrice(combo.price)}</span>
-          {discountPercent && discountPercent > 0 && (
-            <span className="rounded-full bg-red-100 text-red-600 px-1.5 py-0.5 text-[10px] font-bold">
-              -{discountPercent}%
-            </span>
+      <div className="mt-2 flex flex-1 flex-col">
+        <div className="flex items-baseline gap-2">
+          <span className="text-base font-bold text-primary sm:text-lg">{formatPrice(combo.price)}</span>
+          {combo.originalPrice && combo.originalPrice > combo.price && (
+            <span className="text-xs text-text-subtle line-through">{formatPrice(combo.originalPrice)}</span>
           )}
         </div>
-        {combo.originalPrice && combo.originalPrice > combo.price && (
-          <p className="text-gray-400 text-xs line-through">{formatPrice(combo.originalPrice)}</p>
-        )}
+        <p className="mt-1.5 min-h-[1rem] text-xs text-text-muted">
+          {combo.comboItemCount ? t('itemCount', { count: combo.comboItemCount }) : '\u00A0'}
+        </p>
+        {endDateText && <p className="mt-1 text-xs font-medium text-amber-700">{endDateText}</p>}
       </div>
 
-      {/* End Date */}
-      {endDateText && <p className="text-xs text-orange-600 font-medium mt-1">{endDateText}</p>}
-
-      {/* Add to Cart Button */}
-      <button
-        onClick={handleAddToCart}
-        disabled={adding}
-        className="mt-2 w-full text-xs bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 disabled:text-gray-500 text-white rounded-lg py-1.5 transition-colors font-semibold"
-      >
-        {adding ? t('adding') : t('addToCart')}
-      </button>
+      <div className="card-action relative z-[11] mt-auto pt-3" data-no-card-press>
+        <Button type="button" variant="primary" size="sm" fullWidth onClick={handleAddToCart} loading={adding} disabled={adding}>
+          {adding ? t('adding') : t('addToCart')}
+        </Button>
+      </div>
     </Link>
   );
 }

@@ -202,6 +202,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<OrderStatusHub>("/hubs/orders");
+app.MapHub<SupportChatHub>("/hubs/support-chat");
 
 // Endpoint nội bộ service-to-service (Notification Service → Core) để đẩy realtime qua SignalR.
 // Không dùng JWT (caller không có token người dùng) — bảo vệ bằng header shared-secret, xem InternalApiKeyFilter.

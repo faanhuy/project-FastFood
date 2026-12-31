@@ -15,6 +15,19 @@ export default defineConfig({
   },
   server: {
     sourcemapIgnoreList: false,
+    proxy: {
+      '/api': {
+        target: 'https://localhost:7046',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/hubs': {
+        target: 'https://localhost:7046',
+        changeOrigin: true,
+        secure: false,
+        ws: true,
+      },
+    },
   },
   build: {
     sourcemap: true,

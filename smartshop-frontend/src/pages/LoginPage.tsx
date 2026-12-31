@@ -1,5 +1,5 @@
 import { useState, useCallback, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { authService } from '../services/authService';
 import { getApiError, getApiErrors } from '../utils/errorHandler';
 import AuthPageLayout from '../components/AuthPageLayout';
+import AuthTabs from '../components/AuthTabs';
 import { GoogleLoginButton } from '../components/GoogleLoginButton';
 
 type SubmitState = 'idle' | 'loading' | 'success';
@@ -211,11 +212,7 @@ export default function LoginPage() {
   return (
     <AuthPageLayout>
       <div className="lp-card">
-        <div className="lp-h-row lp-reveal lp-d3">
-          <h2>{t('welcomeBack')}</h2>
-          <span className="lp-wave">👋</span>
-        </div>
-        <p className="lp-lede lp-reveal lp-d3">{t('loginSubtitle')}</p>
+        <AuthTabs active="login" />
 
         {errors.length > 0 && (
           <div className="lp-error lp-reveal lp-d3" style={{ marginTop: 20 }}>
@@ -276,17 +273,6 @@ export default function LoginPage() {
             </span>
           </button>
 
-          <div className="lp-reveal lp-d8 my-4">
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200" />
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-gray-400">{t('orDivider')}</span>
-              </div>
-            </div>
-          </div>
-
           <div className="lp-reveal lp-d8">
             <GoogleLoginButton
               onSuccess={handleGoogleSuccess}
@@ -294,12 +280,12 @@ export default function LoginPage() {
               disabled={googleLoading}
             />
           </div>
-
-          <p className="lp-signup lp-reveal lp-d8">
-            {t('noAccount')}{' '}
-            <Link to="/register">{t('register')}</Link>
-          </p>
         </form>
+
+        <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200/70 bg-amber-50 px-2.5 py-1.5 text-center text-[11px] text-amber-800 sm:mt-5 sm:px-3 sm:py-2 sm:text-xs">
+          <span aria-hidden="true">🎁</span>
+          <span>{t('memberPerk')}</span>
+        </div>
       </div>
 
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}

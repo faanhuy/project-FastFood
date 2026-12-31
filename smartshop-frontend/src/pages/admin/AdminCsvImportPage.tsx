@@ -1,8 +1,19 @@
 import { useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import AdminLayout from '../../components/AdminLayout';
-import { productImportService, type CsvPreviewResult } from '../../services/productImportService';
+import {
+  AdminDataTable,
+  AdminPageLayout,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
+import {
+  productImportService,
+  type CsvPreviewResult,
+  type CsvPreviewRow,
+  type ImportRowError,
+} from '../../services/productImportService';
+import { formatPrice } from '../../utils/formatters';
 import { getApiError } from '../../utils/errorHandler';
 
 export default function AdminCsvImportPage() {
@@ -15,7 +26,7 @@ export default function AdminCsvImportPage() {
   const [step, setStep] = useState<'upload' | 'preview'>('upload');
   const [loading, setLoading] = useState(false);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
       if (selectedFile.type !== 'text/csv' && !selectedFile.name.endsWith('.csv')) {
@@ -39,7 +50,7 @@ export default function AdminCsvImportPage() {
       const result = await productImportService.previewCsv(file);
       setPreviewResult(result);
       setStep('preview');
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(getApiError(error, tToast('csvPreviewFailed')));
     } finally {
       setLoading(false);
@@ -62,7 +73,7 @@ export default function AdminCsvImportPage() {
       setFile(null);
       setPreviewResult(null);
       setStep('upload');
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(getApiError(error, tToast('csvImportFailed')));
     } finally {
       setLoading(false);
@@ -80,163 +91,174 @@ export default function AdminCsvImportPage() {
     URL.revokeObjectURL(url);
   };
 
+  const errorColumns: AdminTableColumn<ImportRowError>[] = [
+    {
+      key: 'rowNumber',
+      header: t('csvRowNumber'),
+      render: (error) => <span className="text-gray-800">{error.rowNumber}</span>,
+    },
+    {
+      key: 'field',
+      header: t('csvFieldError'),
+      render: (error) => <span className="text-gray-800">{error.field}</span>,
+    },
+    {
+      key: 'message',
+      header: tCommon('message'),
+      render: (error) => <span className="text-gray-800">{error.message}</span>,
+    },
+  ];
+
+  const previewColumns: AdminTableColumn<CsvPreviewRow>[] = [
+    {
+      key: 'rowNumber',
+      header: t('csvRowNumber'),
+      render: (row) => <span className="text-gray-800">{row.rowNumber}</span>,
+    },
+    {
+      key: 'name',
+      header: t('productName'),
+      render: (row) => <span className="text-gray-800">{row.name}</span>,
+    },
+    {
+      key: 'price',
+      header: t('sellingPrice'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (row) => <span className="text-gray-800">{formatPrice(row.price)}</span>,
+    },
+    {
+      key: 'categoryId',
+      header: t('categoryGroup'),
+      render: (row) => <span className="text-gray-800">{row.categoryId}</span>,
+    },
+    {
+      key: 'status',
+      header: tCommon('status'),
+      render: (row) => (
+        <span
+          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+            row.isValid ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+          }`}
+        >
+          {row.isValid ? t('valid') : t('invalid')}
+        </span>
+      ),
+    },
+  ];
+
   return (
-    <AdminLayout title={t('csvImportTitle')}>
-      <div className="p-6">
-        <h1 className="text-2xl font-bold mb-6">{t('csvImportTitle')}</h1>
+    <AdminPageLayout title={t('csvImportTitle')}>
+      {step === 'upload' && (
+        <div className="max-w-2xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <div className="mb-6 rounded-2xl border-2 border-dashed border-gray-300 p-8 text-center">
+            <input
+              type="file"
+              accept=".csv"
+              onChange={handleFileChange}
+              className="hidden"
+              id="csv-file-input"
+            />
+            <label htmlFor="csv-file-input" className="block cursor-pointer">
+              <p className="mb-2 text-gray-600">{t('csvSelectFile')}</p>
+              {file && <p className="text-sm font-medium text-rose-600">{file.name}</p>}
+            </label>
+          </div>
 
-        {step === 'upload' && (
-          <div className="bg-white rounded-lg border border-gray-200 p-8 max-w-2xl">
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center mb-6">
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                className="hidden"
-                id="csv-file-input"
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={downloadTemplate}
+              className="inline-flex h-10 items-center rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              {t('csvDownloadTemplate')}
+            </button>
+            <button
+              type="button"
+              onClick={handlePreview}
+              disabled={!file || loading}
+              className="inline-flex h-10 items-center rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? tCommon('loading') : t('csvPreview')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 'preview' && previewResult && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-2xl bg-blue-50 p-4">
+              <p className="mb-1 text-sm text-gray-600">{t('csvTotalRows')}</p>
+              <p className="text-2xl font-bold text-blue-600">{previewResult.totalRows}</p>
+            </div>
+            <div className="rounded-2xl bg-green-50 p-4">
+              <p className="mb-1 text-sm text-gray-600">{t('csvValidRows')}</p>
+              <p className="text-2xl font-bold text-green-600">{previewResult.validRows}</p>
+            </div>
+            <div className="rounded-2xl bg-red-50 p-4">
+              <p className="mb-1 text-sm text-gray-600">{t('csvInvalidRows')}</p>
+              <p className="text-2xl font-bold text-red-600">{previewResult.invalidRows}</p>
+            </div>
+            <div className="rounded-2xl bg-gray-50 p-4">
+              <p className="mb-1 text-sm text-gray-600">{tCommon('success')}</p>
+              <p className="text-2xl font-bold text-gray-600">
+                {previewResult.totalRows > 0
+                  ? ((previewResult.validRows / previewResult.totalRows) * 100).toFixed(0)
+                  : 0}
+                %
+              </p>
+            </div>
+          </div>
+
+          {previewResult.errors.length > 0 && (
+            <div>
+              <h3 className="mb-3 text-lg font-bold text-gray-900">{tCommon('errors')}</h3>
+              <AdminDataTable
+                columns={errorColumns}
+                data={previewResult.errors}
+                getRowId={(error) => `${error.rowNumber}-${error.field}-${error.message}`}
               />
-              <label htmlFor="csv-file-input" className="block cursor-pointer">
-                <p className="text-gray-600 mb-2">{t('csvSelectFile')}</p>
-                {file && (
-                  <p className="text-sm text-blue-600 font-medium">{file.name}</p>
-                )}
-              </label>
             </div>
+          )}
 
-            <div className="flex gap-3 justify-between mb-6">
-              <button
-                onClick={downloadTemplate}
-                className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg font-medium hover:bg-gray-300 transition"
-              >
-                {t('csvDownloadTemplate')}
-              </button>
-              <button
-                onClick={handlePreview}
-                disabled={!file || loading}
-                className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed"
-              >
-                {loading ? tCommon('loading') : t('csvPreview')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'preview' && previewResult && (
-          <div className="bg-white rounded-lg border border-gray-200 p-8">
-            <div className="grid grid-cols-4 gap-4 mb-8">
-              <div className="bg-blue-50 rounded-lg p-4">
-                <p className="text-sm text-gray-600 mb-1">{t('csvTotalRows')}</p>
-                <p className="text-2xl font-bold text-blue-600">{previewResult.totalRows}</p>
-              </div>
-              <div className="bg-green-50 rounded-lg p-4">
-                <p className="text-sm text-gray-600 mb-1">{t('csvValidRows')}</p>
-                <p className="text-2xl font-bold text-green-600">{previewResult.validRows}</p>
-              </div>
-              <div className="bg-red-50 rounded-lg p-4">
-                <p className="text-sm text-gray-600 mb-1">{t('csvInvalidRows')}</p>
-                <p className="text-2xl font-bold text-red-600">{previewResult.invalidRows}</p>
-              </div>
-              <div className="bg-gray-50 rounded-lg p-4">
-                <p className="text-sm text-gray-600 mb-1">{tCommon('success')}</p>
-                <p className="text-2xl font-bold text-gray-600">
-                  {((previewResult.validRows / previewResult.totalRows) * 100).toFixed(0)}%
-                </p>
-              </div>
-            </div>
-
-            {previewResult.errors.length > 0 && (
-              <div className="mb-8">
-                <h3 className="text-lg font-bold text-gray-900 mb-4">{tCommon('errors')}</h3>
-                <div className="overflow-x-auto rounded-lg border border-gray-200">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('csvRowNumber')}</th>
-                        <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('csvFieldError')}</th>
-                        <th className="px-4 py-3 text-left font-semibold text-gray-700">{tCommon('message')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {previewResult.errors.map((error, idx) => (
-                        <tr key={idx} className="hover:bg-gray-50">
-                          <td className="px-4 py-3 text-gray-800">{error.rowNumber}</td>
-                          <td className="px-4 py-3 text-gray-800">{error.field}</td>
-                          <td className="px-4 py-3 text-gray-800">{error.message}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+          <div>
+            <h3 className="mb-3 text-lg font-bold text-gray-900">{t('csvPreview')}</h3>
+            <AdminDataTable
+              columns={previewColumns}
+              data={previewResult.preview.slice(0, 10)}
+              getRowId={(row) => String(row.rowNumber)}
+            />
+            {previewResult.preview.length > 10 && (
+              <p className="mt-2 text-sm text-gray-500">
+                {tCommon('and')} {previewResult.preview.length - 10} {tCommon('more')}
+              </p>
             )}
-
-            <div className="mb-8">
-              <h3 className="text-lg font-bold text-gray-900 mb-4">{t('csvPreview')}</h3>
-              <div className="overflow-x-auto rounded-lg border border-gray-200">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('csvRowNumber')}</th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('productName')}</th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('sellingPrice')}</th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">{t('categoryGroup')}</th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">{tCommon('status')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {previewResult.preview.slice(0, 10).map((row, idx) => (
-                      <tr key={idx} className={row.isValid ? 'bg-white hover:bg-gray-50' : 'bg-red-50 hover:bg-red-100'}>
-                        <td className="px-4 py-3 text-gray-800">{row.rowNumber}</td>
-                        <td className="px-4 py-3 text-gray-800">{row.name}</td>
-                        <td className="px-4 py-3 text-gray-800">
-                          {row.price.toLocaleString('vi-VN', { style: 'currency', currency: 'VND' })}
-                        </td>
-                        <td className="px-4 py-3 text-gray-800">{row.categoryId}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${
-                              row.isValid
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-red-100 text-red-700'
-                            }`}
-                          >
-                            {row.isValid ? t('valid') : t('invalid')}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {previewResult.preview.length > 10 && (
-                <p className="text-sm text-gray-500 mt-2">
-                  {tCommon('and')} {previewResult.preview.length - 10} {tCommon('more')}
-                </p>
-              )}
-            </div>
-
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => {
-                  setFile(null);
-                  setPreviewResult(null);
-                  setStep('upload');
-                }}
-                className="px-6 py-2 bg-gray-200 text-gray-800 rounded-lg font-medium hover:bg-gray-300 transition"
-              >
-                {tCommon('back')}
-              </button>
-              <button
-                onClick={handleImport}
-                disabled={loading || previewResult.validRows === 0}
-                className="px-6 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed"
-              >
-                {loading ? tCommon('loading') : t('csvImportConfirm')}
-              </button>
-            </div>
           </div>
-        )}
-      </div>
-    </AdminLayout>
+
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setFile(null);
+                setPreviewResult(null);
+                setStep('upload');
+              }}
+              className="inline-flex h-10 items-center rounded-xl border border-gray-300 bg-white px-5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50"
+            >
+              {tCommon('back')}
+            </button>
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={loading || previewResult.validRows === 0}
+              className="inline-flex h-10 items-center rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? tCommon('loading') : t('csvImportConfirm')}
+            </button>
+          </div>
+        </div>
+      )}
+    </AdminPageLayout>
   );
 }

@@ -12,11 +12,14 @@ import {
   FiTrash2,
   FiX,
 } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
-import { Modal, PageLoading } from '../../components/ui';
+import { PageLoading } from '../../components/ui';
 import ImageUploadField from '../../components/common/ImageUploadField';
-import { useConfirm } from '../../hooks/useConfirm';
-import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
+import {
+  AdminFormDrawer,
+  AdminPageLayout,
+  FormField,
+  useAdminConfirm,
+} from '../../components/admin/ui';
 import { adminLoyaltyService } from '../../services/adminLoyaltyService';
 import { imageService } from '../../services/imageService';
 import type { MembershipProgramPayload } from '../../services/adminLoyaltyService';
@@ -111,8 +114,11 @@ function emptyForm(): MembershipForm {
 
 export default function AdminMembershipProgramPage() {
   const { t } = useTranslation(['admin', 'common']);
-  const { confirm, ConfirmDialog } = useConfirm();
-  const { markDirty, resetDirty, guardClose } = useUnsavedChangesGuard(confirm);
+  const { confirm, confirmDialog } = useAdminConfirm();
+
+  const [dirty, setDirty] = useState(false);
+  const markDirty = () => setDirty(true);
+  const resetDirty = () => setDirty(false);
 
   const [programs, setPrograms] = useState<MembershipProgramDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -288,48 +294,48 @@ export default function AdminMembershipProgramPage() {
     }
   };
 
-  const handleToggle = async (program: MembershipProgramDto) => {
-    const ok = await confirm({
+  const handleToggle = (program: MembershipProgramDto) => {
+    confirm({
       title: t('membershipToggleTitle'),
       message: t('membershipToggleMessage', { name: program.name }),
       variant: 'warning',
       confirmLabel: program.isActive ? t('deactivate') : t('activate'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(program.id);
+        try {
+          await adminLoyaltyService.setMembershipProgramActive(program.id, !program.isActive);
+          toast.success(t('membershipToggled'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('membershipToggleFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(program.id);
-    try {
-      await adminLoyaltyService.setMembershipProgramActive(program.id, !program.isActive);
-      toast.success(t('membershipToggled'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('membershipToggleFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
-  const handleDelete = async (program: MembershipProgramDto) => {
-    const ok = await confirm({
+  const handleDelete = (program: MembershipProgramDto) => {
+    confirm({
       title: t('membershipDeleteTitle'),
       message: t('membershipDeleteMessage', { name: program.name }),
       variant: 'danger',
       confirmLabel: t('common:delete'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(program.id);
+        try {
+          await adminLoyaltyService.deleteMembershipProgram(program.id);
+          toast.success(t('membershipDeleted'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('membershipDeleteFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(program.id);
-    try {
-      await adminLoyaltyService.deleteMembershipProgram(program.id);
-      toast.success(t('membershipDeleted'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('membershipDeleteFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
   const previewTiers = form
@@ -346,17 +352,20 @@ export default function AdminMembershipProgramPage() {
     : [];
 
   return (
-    <AdminLayout title={t('membershipTitle')}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-500">{t('membershipSubtitle')}</p>
+    <AdminPageLayout
+      title={t('membershipTitle')}
+      onRefresh={() => void load()}
+      actions={
         <button
           onClick={openCreate}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
           <FiPlus size={15} aria-hidden />
           {t('membershipCreate')}
         </button>
-      </div>
+      }
+    >
+      <p className="mb-4 text-sm text-gray-500">{t('membershipSubtitle')}</p>
 
       {loading ? (
         <PageLoading label={t('common:loading')} />
@@ -455,69 +464,50 @@ export default function AdminMembershipProgramPage() {
         </div>
       )}
 
-      <Modal
-        isOpen={form !== null}
-        onClose={() => void guardClose(closeForm)}
+      <AdminFormDrawer
+        open={form !== null}
+        onClose={closeForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
         title={editingId ? t('membershipEditTitle') : t('membershipCreate')}
-        size="lg"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => void guardClose(closeForm)}
-              disabled={saving}
-              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-            >
-              {t('common:cancel')}
-            </button>
-            <button
-              onClick={() => void handleSubmit()}
-              disabled={saving}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              {saving ? t('saving') : t('save')}
-            </button>
-          </div>
-        }
+        saving={saving}
+        submitLabel={t('save')}
+        cancelLabel={t('common:cancel')}
+        isDirty={dirty}
+        widthClass="max-w-2xl"
       >
         {form && (
           <div className="space-y-4">
             <p className="rounded-lg bg-rose-50/60 px-3 py-2 text-[11px] text-rose-600">
               {t('previewFirstHint')}
             </p>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">
-                {t('membershipName')}
-              </label>
+            <FormField label={t('membershipName')}>
               <input
                 value={form.name}
                 onChange={(event) => patchForm({ name: event.target.value })}
                 className={INPUT_CLS}
               />
-            </div>
+            </FormField>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
-                  {t('membershipStartAt')}
-                </label>
+              <FormField label={t('membershipStartAt')}>
                 <input
                   type="datetime-local"
                   value={form.startAt}
                   onChange={(event) => patchForm({ startAt: event.target.value })}
                   className={INPUT_CLS}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
-                  {t('membershipEndAt')}
-                </label>
+              </FormField>
+              <FormField label={t('membershipEndAt')}>
                 <input
                   type="datetime-local"
                   value={form.endAt}
                   onChange={(event) => patchForm({ endAt: event.target.value })}
                   className={INPUT_CLS}
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="space-y-3 border-t pt-4">
@@ -719,9 +709,9 @@ export default function AdminMembershipProgramPage() {
 
           </div>
         )}
-      </Modal>
+      </AdminFormDrawer>
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

@@ -1,10 +1,16 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiChevronDown, FiChevronRight } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import { FiX } from 'react-icons/fi';
+import {
+  AdminDataTable,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  useAdminConfirm,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 import { AdminRefundModal } from '../../components/admin/AdminRefundModal';
-import { useConfirm } from '../../hooks/useConfirm';
 import { OrderTimeline } from '../../components/OrderTimeline';
 import { orderService } from '../../services/orderService';
 import type { OrderDto, OrderStatusValue, PaymentMethod, PaymentStatus } from '../../types/order';
@@ -12,9 +18,6 @@ import { ORDER_STATUSES, resolveOrderStatus } from '../../types/order';
 import { formatPrice, formatDateTime } from '../../utils/formatters';
 import { getImageUrl } from '../../utils/imageUrl';
 import { getApiError } from '../../utils/errorHandler';
-import Pagination from '../../components/common/Pagination';
-import { BulkActionToolbar, AdminFilterPanel, AdminTableCheckbox } from '../../components/admin';
-import { PageLoading } from '../../components/ui';
 
 const PAGE_SIZE = 20;
 
@@ -24,24 +27,43 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   BankTransfer: 'Bank Transfer',
 };
 
-// Payment status labels will be dynamically loaded via t() in the component since we need the i18n instance
 const PAYMENT_STATUS_CONFIG: Record<string, { cls: string }> = {
-  Pending:   { cls: 'bg-yellow-100 text-yellow-700' },
-  Paid:      { cls: 'bg-green-100 text-green-700'   },
-  Failed:    { cls: 'bg-red-100 text-red-700'       },
-  Refunded:  { cls: 'bg-gray-100 text-gray-600'     },
+  Pending: { cls: 'bg-yellow-100 text-yellow-700' },
+  Paid: { cls: 'bg-green-100 text-green-700' },
+  Failed: { cls: 'bg-red-100 text-red-700' },
+  Refunded: { cls: 'bg-gray-100 text-gray-600' },
+};
+
+const ORDER_STATUS_KEYS: Record<string, string> = {
+  Pending: 'orderStatusPending',
+  Confirmed: 'orderStatusConfirmed',
+  Processing: 'orderStatusProcessing',
+  Shipped: 'orderStatusShipped',
+  Delivered: 'orderStatusDelivered',
+  Cancelled: 'orderStatusCancelled',
+  Refunded: 'orderStatusRefunded',
+  Returned: 'orderStatusReturned',
 };
 
 function PaymentCell({ method, status }: { method?: PaymentMethod; status?: PaymentStatus }) {
   const { t } = useTranslation('admin');
   const methodLabel = method ? (PAYMENT_METHOD_LABEL[method] ?? method) : '—';
   const st = status ? PAYMENT_STATUS_CONFIG[status] : null;
-  const statusLabel = status === 'Pending' ? t('paymentStatusPending') : status === 'Paid' ? t('paymentStatusPaid') : status === 'Failed' ? t('paymentStatusFailed') : t('paymentStatusRefunded');
+  const statusLabel =
+    status === 'Pending'
+      ? t('paymentStatusPending')
+      : status === 'Paid'
+        ? t('paymentStatusPaid')
+        : status === 'Failed'
+          ? t('paymentStatusFailed')
+          : t('paymentStatusRefunded');
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium text-gray-700">{methodLabel}</span>
       {st && (
-        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium w-fit ${st.cls}`}>
+        <span
+          className={`inline-flex w-fit items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ${st.cls}`}
+        >
           {statusLabel}
         </span>
       )}
@@ -50,20 +72,31 @@ function PaymentCell({ method, status }: { method?: PaymentMethod; status?: Paym
 }
 
 function PaymentDetail({
-  method, status, paidAt, transactionId,
+  method,
+  status,
+  paidAt,
+  transactionId,
 }: {
   method?: PaymentMethod;
   status?: PaymentStatus;
   paidAt?: string | null;
   transactionId?: string | null;
 }) {
-  const { t } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
   if (!method) return null;
   const methodLabel = PAYMENT_METHOD_LABEL[method] ?? method;
   const st = status ? PAYMENT_STATUS_CONFIG[status] : null;
-  const statusLabel = status === 'Pending' ? t('paymentStatusPending') : status === 'Paid' ? t('paymentStatusPaid') : status === 'Failed' ? t('paymentStatusFailed') : t('paymentStatusRefunded');
+  const statusLabel =
+    status === 'Pending'
+      ? t('paymentStatusPending')
+      : status === 'Paid'
+        ? t('paymentStatusPaid')
+        : status === 'Failed'
+          ? t('paymentStatusFailed')
+          : t('paymentStatusRefunded');
+  const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
   return (
-    <div className="mb-3 inline-flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-rose-100 bg-white px-4 py-2.5 text-xs">
+    <div className="mb-3 inline-flex flex-wrap gap-x-6 gap-y-1 rounded-xl border border-rose-100 bg-white px-4 py-2.5 text-xs">
       <div className="flex items-center gap-1.5 text-gray-500">
         <span className="font-medium text-gray-700">{t('methodLabel')}</span>
         <span>{methodLabel}</span>
@@ -71,13 +104,15 @@ function PaymentDetail({
       {st && (
         <div className="flex items-center gap-1.5 text-gray-500">
           <span className="font-medium text-gray-700">{t('paymentLabel')}</span>
-          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium ${st.cls}`}>{statusLabel}</span>
+          <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${st.cls}`}>
+            {statusLabel}
+          </span>
         </div>
       )}
       {paidAt && (
         <div className="flex items-center gap-1.5 text-gray-500">
           <span className="font-medium text-gray-700">{t('paymentTimeLabel')}</span>
-          <span>{new Date(paidAt).toLocaleString('vi-VN')}</span>
+          <span>{new Date(paidAt).toLocaleString(locale)}</span>
         </div>
       )}
       {transactionId && (
@@ -91,50 +126,31 @@ function PaymentDetail({
 }
 
 export default function AdminOrderPage() {
-  const { t } = useTranslation('admin');
-  const { confirm, ConfirmDialog } = useConfirm();
-  const [allOrders,    setAllOrders]    = useState<OrderDto[]>([]);
-  const [totalCount,   setTotalCount]   = useState(0);
-  const [loading,      setLoading]      = useState(true);
-  const [page,         setPage]         = useState(1);
+  const { t } = useTranslation(['admin', 'common']);
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const [allOrders, setAllOrders] = useState<OrderDto[]>([]);
+  const [fullOrders, setFullOrders] = useState<OrderDto[] | null>(null);
+  const [columnFilterActive, setColumnFilterActive] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<number>(0);
-  const [updatingIds,  setUpdatingIds]  = useState<Set<string>>(new Set());
-  const [expandedId,   setExpandedId]   = useState<string | null>(null);
-
-  // Bulk actions state
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
   const [bulkLoading, setBulkLoading] = useState(false);
-  // Filter state
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
-  const [sortBy] = useState('createdAt');
-  const [sortDirection] = useState<'asc' | 'desc'>('desc');
-  // Refund modal state
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState<OrderDto | null>(null);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [selectedOrderForRefund, setSelectedOrderForRefund] = useState<OrderDto | null>(null);
-  // Timeline modal state
   const [showTimelineModal, setShowTimelineModal] = useState(false);
   const [selectedOrderForTimeline, setSelectedOrderForTimeline] = useState<OrderDto | null>(null);
 
   const isBusy = updatingIds.size > 0;
 
-  const handleConfirmBankTransfer = async (orderId: string) => {
-    const ok = await confirm({
-      title: t('confirmBankTransferTitle'),
-      message: t('confirmBankTransferMessage', { code: orderId.slice(0, 8).toUpperCase() }),
-      variant: 'warning',
-      confirmLabel: t('confirmBankTransfer'),
-      cancelLabel: t('cancel', { ns: 'common' }),
-    });
-    if (!ok) return;
-
-    try {
-      await orderService.confirmBankTransfer(orderId);
-      toast.success(t('confirmBankTransferSuccess'));
-      await loadOrders(page, statusFilter, false);
-    } catch (err) {
-      toast.error(getApiError(err, t('confirmBankTransferFailed')));
-    }
-  };
+  const statusLabel = (key: string | undefined) =>
+    t(ORDER_STATUS_KEYS[key ?? ''] ?? 'orderStatusPending');
 
   const loadOrders = async (p: number, sf: number, showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -158,68 +174,77 @@ export default function AdminOrderPage() {
     }
   };
 
-  useEffect(() => { loadOrders(page, statusFilter); }, [page, statusFilter, filterValues, sortBy, sortDirection]);
+  useEffect(() => {
+    void loadOrders(page, statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, statusFilter, filterValues, sortBy, sortDirection]);
 
-  const handleFilterChange = (value: number) => {
-    setStatusFilter(value);
-    setPage(1);
-    setExpandedId(null);
-  };
+  useEffect(() => {
+    if (!columnFilterActive) { setFullOrders(null); return; }
+    let cancelled = false;
+    void orderService.getAllOrders({
+      page: 1,
+      pageSize: 1000,
+      statusFilter: statusFilter || undefined,
+      search: filterValues.search || undefined,
+      createdAfter: filterValues.createdAfter || undefined,
+      createdBefore: filterValues.createdBefore || undefined,
+      sortBy,
+      sortDirection,
+    }).then((result) => {
+      if (!cancelled) setFullOrders(result.items);
+    }).catch(() => {
+      if (!cancelled) setFullOrders(null);
+    });
+    return () => { cancelled = true; };
+  }, [columnFilterActive, statusFilter, filterValues, sortBy, sortDirection]);
 
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(allOrders.map((o) => o.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
-  };
-
-  const handleSelectOne = (id: string, checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
+  const handleConfirmBankTransfer = (orderId: string) => {
+    confirm({
+      title: t('confirmBankTransferTitle'),
+      message: t('confirmBankTransferMessage', { code: orderId.slice(0, 8).toUpperCase() }),
+      variant: 'warning',
+      confirmLabel: t('confirmBankTransfer'),
+      cancelLabel: t('cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        try {
+          await orderService.confirmBankTransfer(orderId);
+          toast.success(t('confirmBankTransferSuccess'));
+          await loadOrders(page, statusFilter, false);
+        } catch (err) {
+          toast.error(getApiError(err, t('confirmBankTransferFailed')));
+          throw err;
+        }
+      },
     });
   };
 
-  const handleBulkAction = async (actionId: string) => {
-    const ids = Array.from(selectedIds);
-    const ok = await confirm({
+  const handleBulkAction = (actionId: string, ids: string[]) => {
+    const action = actionId as 'confirm' | 'ship' | 'deliver' | 'cancel';
+    confirm({
       title: t('confirm', { ns: 'common' }),
       message: t('bulkConfirmMessage', { count: ids.length }),
       variant: 'warning',
       confirmLabel: t('confirm', { ns: 'common' }),
       cancelLabel: t('cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        setBulkLoading(true);
+        try {
+          const result = await orderService.bulkUpdateOrders(ids, action);
+          toast.success(t('bulkResultSuccess', { count: result.succeeded }));
+          if (result.failed > 0) {
+            toast.error(t('bulkResultFailed', { count: result.failed }));
+          }
+          await loadOrders(page, statusFilter, false);
+        } catch (err) {
+          toast.error(getApiError(err, t('error', { ns: 'common' })));
+          throw err;
+        } finally {
+          setBulkLoading(false);
+        }
+      },
     });
-    if (!ok) return;
-
-    setBulkLoading(true);
-    try {
-      const result = await orderService.bulkUpdateOrders(ids, actionId as any);
-      toast.success(t('bulkResultSuccess', { count: result.succeeded }));
-      if (result.failed > 0) {
-        toast.error(t('bulkResultFailed', { count: result.failed }));
-      }
-      setSelectedIds(new Set());
-      await loadOrders(page, statusFilter);
-    } catch (err) {
-      toast.error(getApiError(err, t('error', { ns: 'common' })));
-    } finally {
-      setBulkLoading(false);
-    }
   };
-
-  const bulkActions = [
-    { id: 'confirm', label: t('bulkConfirm'), variant: 'default' as const },
-    { id: 'cancel', label: t('bulkCancel'), variant: 'danger' as const },
-  ];
-
-  const filterFields = [
-    { key: 'search', type: 'text' as const, label: t('filterSearch'), placeholder: t('filterSearch') },
-    { key: 'createdAfter', type: 'date' as const, label: t('filterDateFrom') },
-    { key: 'createdBefore', type: 'date' as const, label: t('filterDateTo') },
-  ];
 
   const handleStatusChange = async (orderId: string, newStatus: OrderStatusValue) => {
     if (updatingIds.has(orderId)) return;
@@ -233,11 +258,8 @@ export default function AdminOrderPage() {
       return next;
     });
 
-    // Optimistic update so admin sees change immediately.
     setAllOrders((prev) =>
-      prev.map((order) =>
-        order.id === orderId ? { ...order, status: optimisticStatus } : order
-      )
+      prev.map((order) => (order.id === orderId ? { ...order, status: optimisticStatus } : order))
     );
 
     try {
@@ -256,281 +278,431 @@ export default function AdminOrderPage() {
     }
   };
 
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE) || 1;
+  const columns: AdminTableColumn<OrderDto>[] = [
+    {
+      key: 'orderCode',
+      header: t('orderCode'),
+      filterType: 'text',
+      filterValue: (order) => order.id,
+      render: (order) => (
+        <span className="font-mono text-xs text-gray-500">{order.id.slice(0, 8)}…</span>
+      ),
+    },
+    {
+      key: 'customer',
+      header: t('customer'),
+      filterType: 'text',
+      filterValue: (order) => order.userName || order.userId,
+      render: (order) => (
+        <span className="text-xs text-gray-700">
+          {order.userName || order.userId.slice(0, 8) + '…'}
+        </span>
+      ),
+    },
+    {
+      key: 'address',
+      header: t('address'),
+      filterType: 'text',
+      filterValue: (order) => order.shippingAddress,
+      render: (order) => (
+        <span className="block max-w-xs truncate text-xs text-gray-500" title={order.shippingAddress}>
+          {order.shippingAddress}
+        </span>
+      ),
+    },
+    {
+      key: 'total',
+      header: t('total'),
+      align: 'right',
+      headerClassName: 'text-right',
+      sortable: true,
+      sortField: 'totalAmount',
+      filterType: 'number',
+      filterValue: (order) => order.totalAmount,
+      render: (order) => (
+        <span className="whitespace-nowrap font-semibold text-rose-600">
+          {formatPrice(order.totalAmount)}
+        </span>
+      ),
+    },
+    {
+      key: 'payment',
+      header: t('payment'),
+      render: (order) => <PaymentCell method={order.paymentMethod} status={order.paymentStatus} />,
+    },
+    {
+      key: 'createdAt',
+      header: t('createdAt'),
+      sortable: true,
+      sortField: 'createdAt',
+      filterType: 'date',
+      filterValue: (order) => order.createdAt.slice(0, 10),
+      render: (order) => (
+        <span className="whitespace-nowrap text-xs text-gray-400">
+          {formatDateTime(order.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      filterType: 'select',
+      filterOptions: ORDER_STATUSES.map((item) => ({
+        value: String(item.value),
+        label: statusLabel(item.key),
+      })),
+      filterValue: (order) => String(resolveOrderStatus(order.status) ?? ''),
+      render: (order) => {
+        const statusVal = resolveOrderStatus(order.status) ?? 0;
+        const statusInfo = ORDER_STATUSES.find((s) => s.value === statusVal);
+        const updating = updatingIds.has(order.id);
+        const options = ORDER_STATUSES.filter(
+          (s) =>
+            s.value === statusVal ||
+            (statusVal >= 1 &&
+              statusVal <= 4 &&
+              (s.value === 6 || (s.value > statusVal && s.value <= 5)))
+        ).map((s) => ({ value: String(s.value), label: statusLabel(s.key) }));
+
+        if (statusVal === 0) {
+          options.push({ value: '0', label: order.status });
+        }
+
+        return (
+          <div className="flex min-w-[160px] flex-col gap-1.5">
+            <span
+              className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                statusInfo?.color ?? 'bg-gray-100 text-gray-700'
+              }`}
+            >
+              {statusInfo ? statusLabel(statusInfo.key) : order.status}
+            </span>
+            <div className="relative">
+              <AdminSelect
+                options={options}
+                value={String(statusVal)}
+                onChange={(value) => {
+                  if (!value) return;
+                  void handleStatusChange(order.id, Number(value) as OrderStatusValue);
+                }}
+                disabled={isBusy || updating}
+                searchable={false}
+                clearable={false}
+              />
+              {updating && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/80">
+                  <svg
+                    className="h-3.5 w-3.5 animate-spin text-rose-500"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8v8H4z"
+                    />
+                  </svg>
+                  <span className="ml-1 text-[10px] font-medium text-rose-500">
+                    {t('updating')}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (order) => (
+        <AdminRowActions
+          actions={[
+            {
+              label: t('adminOrderDetails', { count: order.items.length }),
+              onClick: () => setSelectedOrderForDetail(order),
+              variant: 'view',
+            },
+            {
+              label: t('refundOrderBtn'),
+              onClick: () => {
+                setSelectedOrderForRefund(order);
+                setShowRefundModal(true);
+              },
+              variant: 'edit',
+            },
+            {
+              label: t('viewTimeline'),
+              onClick: () => {
+                setSelectedOrderForTimeline(order);
+                setShowTimelineModal(true);
+              },
+              variant: 'view',
+            },
+          ]}
+        />
+      ),
+    },
+  ];
 
   return (
-    <AdminLayout title={t('ordersTitle')}>
-      {/* Filter Panel */}
-      <div className="mb-4">
-        <AdminFilterPanel
-          fields={filterFields}
-          values={filterValues}
-          onChange={(key, value) => {
-            setFilterValues((prev) => ({ ...prev, [key]: value }));
-            setPage(1);
-          }}
-          onApply={() => loadOrders(1, statusFilter)}
-          onReset={() => {
-            setFilterValues({});
-            setPage(1);
-          }}
-          isLoading={loading}
-        />
-      </div>
-
-      {/* Status filter buttons */}
-      <div className="flex gap-1.5 flex-wrap mb-4">
-        <button
-          onClick={() => handleFilterChange(0)}
-          disabled={isBusy}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-            statusFilter === 0
-              ? 'bg-gray-900 text-white border-gray-900'
-              : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
-        >
-          {t('all', { ns: 'common' })}
-        </button>
-        {ORDER_STATUSES.map((s) => (
-          <button
-            key={s.value}
-            onClick={() => handleFilterChange(s.value)}
-            disabled={isBusy}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-              statusFilter === s.value
-                ? 'bg-gray-900 text-white border-gray-900'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
-            } disabled:opacity-50 disabled:cursor-not-allowed`}
-          >
-            {s.label}
-            {statusFilter === s.value && !loading && (
-              <span className="ml-1.5 opacity-60">({totalCount})</span>
-            )}
-          </button>
-        ))}
-      </div>
-
+    <AdminPageLayout
+      title={t('ordersTitle')}
+      onRefresh={() => void loadOrders(page, statusFilter)}
+    >
       {isBusy && (
-        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-center gap-2">
+        <div className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           <svg className="h-3.5 w-3.5 animate-spin text-amber-700" viewBox="0 0 24 24" fill="none">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+            />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
           </svg>
           {t('adminOrderProcessingMsg', { count: updatingIds.size })}
         </div>
       )}
 
-      <p className="text-xs text-gray-400 mb-3">{t('adminOrderTotal')} {totalCount} {t('statOrders')}</p>
+      <p className="mb-3 text-xs text-gray-400">
+        {t('adminOrderTotal')} {totalCount} {t('statOrders')}
+      </p>
 
-      {/* Orders table */}
-      {loading ? (
-        <PageLoading label={t('loading', { ns: 'common' })} />
-      ) : (
-        <>
-          <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
-            {allOrders.length === 0 ? (
-              <p className="text-center text-gray-400 py-12">{t('noData', { ns: 'common' })}</p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-gray-500 text-xs uppercase border-b">
-                  <tr>
-                    <th className="w-8 px-3 py-3">
-                      <AdminTableCheckbox
-                        checked={selectedIds.size > 0 && selectedIds.size === allOrders.length}
-                        indeterminate={selectedIds.size > 0 && selectedIds.size < allOrders.length}
-                        onChange={(checked) => handleSelectAll(checked)}
-                      />
-                    </th>
-                    <th className="w-8 px-3 py-3" />
-                    <th className="px-4 py-3 text-left">{t('orderCode')}</th>
-                    <th className="px-4 py-3 text-left">{t('customer')}</th>
-                    <th className="px-4 py-3 text-left hidden sm:table-cell">{t('address')}</th>
-                    <th className="px-4 py-3 text-right">{t('total')}</th>
-                    <th className="px-4 py-3 text-left hidden lg:table-cell">{t('payment')}</th>
-                    <th className="px-4 py-3 text-left hidden md:table-cell">{t('createdAt')}</th>
-                    <th className="px-4 py-3 text-left">{t('status')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {allOrders.map((order) => {
-                    const statusVal  = resolveOrderStatus(order.status) ?? 0;
-                    const statusInfo = ORDER_STATUSES.find((s) => s.value === statusVal);
-                    const isExpanded = expandedId === order.id;
+      <AdminDataTable
+        columns={columns}
+        data={allOrders}
+        allData={fullOrders ?? undefined}
+        onColumnFilterActiveChange={setColumnFilterActive}
+        getRowId={(order) => order.id}
+        isLoading={loading}
+        filters={{
+          fields: [
+            {
+              key: 'search',
+              type: 'search',
+              label: t('filterSearch'),
+              placeholder: t('filterSearch'),
+            },
+            {
+              key: 'status',
+              type: 'select',
+              label: t('status'),
+              options: ORDER_STATUSES.map((item) => ({
+                value: String(item.value),
+                label: statusLabel(item.key),
+              })),
+            },
+            {
+              key: 'createdAfter',
+              type: 'date',
+              label: t('filterDateFrom'),
+            },
+            {
+              key: 'createdBefore',
+              type: 'date',
+              label: t('filterDateTo'),
+            },
+          ],
+          values: {
+            search: filterValues.search ?? '',
+            status: statusFilter ? String(statusFilter) : '',
+            createdAfter: filterValues.createdAfter ?? '',
+            createdBefore: filterValues.createdBefore ?? '',
+          },
+          onChange: (key, value) => {
+            if (key === 'status') {
+              setStatusFilter(value ? Number(value) : 0);
+            } else {
+              setFilterValues((prev) => ({ ...prev, [key]: value }));
+            }
+            setPage(1);
+          },
+          onReset: () => {
+            setFilterValues({});
+            setStatusFilter(0);
+            setPage(1);
+          },
+          isLoading: loading,
+        }}
+        sorting={{
+          sortBy,
+          sortDirection,
+          onSort: (field, direction) => {
+            setSortBy(field);
+            setSortDirection(direction);
+            setPage(1);
+          },
+        }}
+        bulkActions={{
+          actions: [
+            { id: 'confirm', label: t('bulkConfirm'), variant: 'default' },
+            { id: 'cancel', label: t('bulkCancel'), variant: 'danger' },
+          ],
+          onAction: handleBulkAction,
+          isLoading: bulkLoading,
+        }}
+        pagination={{
+          page,
+          totalPages: Math.ceil(totalCount / PAGE_SIZE) || 1,
+          onPageChange: setPage,
+          disabled: loading || isBusy,
+        }}
+        emptyState={{
+          title: t('noData', { ns: 'common' }),
+        }}
+      />
 
-                    return (
-                      <Fragment key={order.id}>
-                        <tr
-                          className="hover:bg-gray-50 cursor-pointer transition-colors"
-                          onClick={() => setExpandedId(isExpanded ? null : order.id)}
-                        >
-                          <td className="px-3 py-3 text-gray-400" onClick={(e) => e.stopPropagation()}>
-                            <AdminTableCheckbox
-                              checked={selectedIds.has(order.id)}
-                              onChange={(checked) => handleSelectOne(order.id, checked)}
-                            />
-                          </td>
-                          <td className="px-3 py-3 text-gray-400">
-                            {isExpanded ? <FiChevronDown size={14} /> : <FiChevronRight size={14} />}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-xs text-gray-500">
-                            {order.id.slice(0, 8)}…
-                          </td>
-                          <td className="px-4 py-3 text-xs text-gray-700">
-                            {order.userName || order.userId.slice(0, 8) + '…'}
-                          </td>
-                          <td className="px-4 py-3 text-gray-500 max-w-xs truncate text-xs hidden sm:table-cell">
-                            {order.shippingAddress}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-rose-600 whitespace-nowrap">
-                            {formatPrice(order.totalAmount)}
-                          </td>
-                          <td className="px-4 py-3 hidden lg:table-cell">
-                            <PaymentCell method={order.paymentMethod} status={order.paymentStatus} />
-                          </td>
-                          <td className="px-4 py-3 text-gray-400 whitespace-nowrap text-xs hidden md:table-cell">
-                            {formatDateTime(order.createdAt)}
-                          </td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-col gap-1.5 min-w-[130px]">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${statusInfo?.color ?? 'bg-gray-100 text-gray-700'}`}>
-                                {statusInfo?.label ?? order.status}
-                              </span>
-                              <div className="relative">
-                                <select
-                                  value={statusVal}
-                                  onChange={(e) =>
-                                    handleStatusChange(order.id, Number(e.target.value) as OrderStatusValue)
-                                  }
-                                  disabled={isBusy}
-                                  className="text-xs border border-gray-200 rounded-md px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-50 disabled:cursor-not-allowed bg-white text-gray-600 cursor-pointer w-full"
-                                >
-                                  {statusVal === 0 && (
-                                    <option value={0}>{order.status}</option>
-                                  )}
-                                  {ORDER_STATUSES.filter((s) =>
-                                    // Mirror of backend transitions: active orders go forward or cancel; final states are locked
-                                    s.value === statusVal ||
-                                    (statusVal >= 1 && statusVal <= 4 && (s.value === 6 || (s.value > statusVal && s.value <= 5)))
-                                  ).map((s) => (
-                                    <option key={s.value} value={s.value}>{s.label}</option>
-                                  ))}
-                                </select>
-                                {updatingIds.has(order.id) && (
-                                  <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-md">
-                                    <svg className="w-3.5 h-3.5 animate-spin text-rose-500" viewBox="0 0 24 24" fill="none">
-                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                                    </svg>
-                                    <span className="ml-1 text-[10px] text-rose-500 font-medium">{t('updating')}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
+      {/* Order detail modal */}
+      {selectedOrderForDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
+            onClick={() => setSelectedOrderForDetail(null)}
+          />
+          <div className="relative z-10 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">
+                  {t('adminOrderDetails', { count: selectedOrderForDetail.items.length })}
+                </h2>
+                <p className="mt-1 font-mono text-xs text-gray-400">
+                  {selectedOrderForDetail.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrderForDetail(null)}
+                aria-label={t('close')}
+                className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              >
+                <FiX size={20} />
+              </button>
+            </div>
 
-                        {isExpanded && (
-                          <tr className="bg-rose-50/40">
-                            <td colSpan={9} className="px-8 py-4">
-                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                                {t('adminOrderDetails', { count: order.items.length })}
-                              </p>
-                              {order.notes && (
-                                <p className="text-xs text-gray-500 mb-2 italic">{t('adminOrderNotes')} {order.notes}</p>
-                              )}
-                              <div className="mb-4 flex flex-wrap gap-2">
-                                {order.paymentMethod === 'BankTransfer' &&
-                                  order.paymentStatus === 'Pending' &&
-                                  order.status !== 'Cancelled' && (
-                                    <button
-                                      onClick={() => handleConfirmBankTransfer(order.id)}
-                                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors"
-                                    >
-                                      {t('confirmBankTransfer')}
-                                    </button>
-                                  )}
-                                <button
-                                  onClick={() => {
-                                    setSelectedOrderForRefund(order);
-                                    setShowRefundModal(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors"
-                                >
-                                  {t('refundOrderBtn')}
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setSelectedOrderForTimeline(order);
-                                    setShowTimelineModal(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors"
-                                >
-                                  {t('viewTimeline')}
-                                </button>
-                              </div>
-                              <PaymentDetail
-                                method={order.paymentMethod}
-                                status={order.paymentStatus}
-                                paidAt={order.paidAt}
-                                transactionId={order.vnpayTransactionId}
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                <span>{t('customer')}:</span>
+                <span className="font-medium text-gray-700">
+                  {selectedOrderForDetail.userName || selectedOrderForDetail.userId}
+                </span>
+                <span className="text-gray-300">·</span>
+                <span>{formatDateTime(selectedOrderForDetail.createdAt)}</span>
+              </div>
+              <p className="mb-3 text-xs text-gray-500">
+                {t('address')}: {selectedOrderForDetail.shippingAddress}
+              </p>
+
+              {selectedOrderForDetail.notes && (
+                <p className="mb-3 text-xs italic text-gray-500">
+                  {t('adminOrderNotes')} {selectedOrderForDetail.notes}
+                </p>
+              )}
+
+              <div className="mb-4 flex flex-wrap gap-2">
+                {selectedOrderForDetail.paymentMethod === 'BankTransfer' &&
+                  selectedOrderForDetail.paymentStatus === 'Pending' &&
+                  selectedOrderForDetail.status !== 'Cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmBankTransfer(selectedOrderForDetail.id)}
+                      className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
+                    >
+                      {t('confirmBankTransfer')}
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrderForRefund(selectedOrderForDetail);
+                    setShowRefundModal(true);
+                    setSelectedOrderForDetail(null);
+                  }}
+                  className="rounded-xl border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 transition-colors hover:bg-green-100"
+                >
+                  {t('refundOrderBtn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrderForTimeline(selectedOrderForDetail);
+                    setShowTimelineModal(true);
+                    setSelectedOrderForDetail(null);
+                  }}
+                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                >
+                  {t('viewTimeline')}
+                </button>
+              </div>
+
+              <PaymentDetail
+                method={selectedOrderForDetail.paymentMethod}
+                status={selectedOrderForDetail.paymentStatus}
+                paidAt={selectedOrderForDetail.paidAt}
+                transactionId={selectedOrderForDetail.vnpayTransactionId}
+              />
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200">
+                <table className="w-full min-w-max text-xs">
+                  <thead className="bg-gray-50 text-left text-gray-500">
+                    <tr className="border-b border-gray-200">
+                      <th className="px-3 py-2 font-medium">{t('adminOrderImage')}</th>
+                      <th className="px-3 py-2 font-medium">{t('adminOrderProduct')}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t('adminOrderPrice')}</th>
+                      <th className="px-3 py-2 text-center font-medium">{t('adminOrderQty')}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t('adminOrderSubtotal')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {selectedOrderForDetail.items.map((item) => (
+                      <tr key={item.productId}>
+                        <td className="px-3 py-2">
+                          <div className="h-10 w-10 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                            {item.productImageUrl ? (
+                              <img
+                                src={getImageUrl(item.productImageUrl)}
+                                alt={item.productName}
+                                className="h-full w-full object-cover"
                               />
-                              <table className="w-full text-xs">
-                                <thead>
-                                  <tr className="text-gray-400 text-left border-b border-rose-100">
-                                    <th className="pb-1.5 font-medium pr-4">{t('adminOrderImage')}</th>
-                                    <th className="pb-1.5 font-medium pr-4">{t('adminOrderProduct')}</th>
-                                    <th className="pb-1.5 font-medium text-right pr-4">{t('adminOrderPrice')}</th>
-                                    <th className="pb-1.5 font-medium text-center pr-4">{t('adminOrderQty')}</th>
-                                    <th className="pb-1.5 font-medium text-right">{t('adminOrderSubtotal')}</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-rose-100/60">
-                                  {order.items.map((item) => (
-                                    <tr key={item.productId}>
-                                      <td className="py-1.5 pr-4">
-                                        <div className="h-10 w-10 overflow-hidden rounded-md border border-rose-100 bg-white">
-                                          {item.productImageUrl ? (
-                                            <img
-                                              src={getImageUrl(item.productImageUrl)}
-                                              alt={item.productName}
-                                              className="h-full w-full object-cover"
-                                            />
-                                          ) : (
-                                            <div className="flex h-full w-full items-center justify-center text-sm">🍔</div>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td className="py-1.5 pr-4 text-gray-700 font-medium">{item.productName}</td>
-                                      <td className="py-1.5 pr-4 text-right text-gray-500">{formatPrice(item.unitPrice)}</td>
-                                      <td className="py-1.5 pr-4 text-center text-gray-600">×{item.quantity}</td>
-                                      <td className="py-1.5 text-right font-semibold text-rose-600">{formatPrice(item.subTotal)}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-sm">
+                                🍔
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 font-medium text-gray-700">
+                          {item.productName}
+                        </td>
+                        <td className="px-3 py-2 text-right text-gray-500">
+                          {formatPrice(item.unitPrice)}
+                        </td>
+                        <td className="px-3 py-2 text-center text-gray-600">
+                          ×{item.quantity}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold text-rose-600">
+                          {formatPrice(item.subTotal)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-
-          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} disabled={loading || isBusy} />
-
-          {/* Bulk Action Toolbar */}
-          {selectedIds.size > 0 && (
-            <BulkActionToolbar
-              selectedCount={selectedIds.size}
-              actions={bulkActions}
-              onAction={handleBulkAction}
-              isLoading={bulkLoading}
-            />
-          )}
-        </>
+        </div>
       )}
 
       {/* Refund Modal */}
@@ -550,18 +722,20 @@ export default function AdminOrderPage() {
       {/* Timeline Modal */}
       {showTimelineModal && selectedOrderForTimeline && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-screen items-center justify-center bg-black bg-opacity-50 p-4">
-            <div className="relative w-full max-w-2xl rounded-lg bg-white shadow-xl">
+          <div className="flex min-h-screen items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+            <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
               <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                 <h3 className="text-lg font-semibold text-gray-900">{t('viewTimeline')}</h3>
                 <button
+                  type="button"
                   onClick={() => {
                     setShowTimelineModal(false);
                     setSelectedOrderForTimeline(null);
                   }}
-                  className="text-gray-400 hover:text-gray-600"
+                  aria-label={t('close')}
+                  className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
                 >
-                  <span className="text-2xl leading-none">&times;</span>
+                  <FiX size={20} />
                 </button>
               </div>
               <div className="px-6 py-4">
@@ -572,7 +746,7 @@ export default function AdminOrderPage() {
         </div>
       )}
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

@@ -73,6 +73,9 @@ export default function ShipmentTable({
                   className="accent-blue-600"
                 />
               </th>
+              <th className="w-24 px-3 py-3 text-left">
+                <span className="sr-only">{t('shipmentActions')}</span>
+              </th>
               <th className="px-4 py-3 text-left">{t('shipmentCode')}</th>
               <th className="px-4 py-3 text-left">{t('shipmentOrder')}</th>
               <th className="px-4 py-3 text-left">{t('shipmentRecipient')}</th>
@@ -87,7 +90,6 @@ export default function ShipmentTable({
               <th className="hidden px-4 py-3 text-left lg:table-cell">
                 {t('shipmentAge')}
               </th>
-              <th className="px-4 py-3 text-left">{t('shipmentActions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -106,6 +108,19 @@ export default function ShipmentTable({
                     aria-label={t('shipmentSelectRow')}
                     className="accent-blue-600"
                   />
+                </td>
+                <td className="px-3 py-3">
+                  {shipment.status === 'Pending' ? (
+                    <button
+                      onClick={() => onAssign(shipment)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                    >
+                      <FiTruck size={13} />
+                      {t('shipmentAssign')}
+                    </button>
+                  ) : (
+                    <span className="text-gray-300">—</span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-700">
                   {shipment.code}
@@ -164,19 +179,6 @@ export default function ShipmentTable({
                       )
                     )}
                   </span>
-                </td>
-                <td className="px-4 py-3">
-                  {shipment.status === 'Pending' ? (
-                    <button
-                      onClick={() => onAssign(shipment)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-                    >
-                      <FiTruck size={13} />
-                      {t('shipmentAssign')}
-                    </button>
-                  ) : (
-                    <span className="text-gray-300">—</span>
-                  )}
                 </td>
               </tr>
             ))}

@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { FiEdit2, FiGift, FiPlus, FiToggleLeft, FiToggleRight, FiTrash2 } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
 import { ProductSelect } from '../../components/admin/ProductSelect';
 import { Modal, PageLoading } from '../../components/ui';
-import { useConfirm } from '../../hooks/useConfirm';
-import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
+import {
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminSelect,
+  useAdminConfirm,
+  type AdminSelectOption,
+} from '../../components/admin/ui';
 import { adminLoyaltyService } from '../../services/adminLoyaltyService';
 import type { VoucherTemplatePayload } from '../../services/adminLoyaltyService';
 import { adminUserService, type UserDto } from '../../services/adminUserService';
@@ -58,8 +62,7 @@ function emptyForm(): VoucherForm {
 
 export default function AdminVoucherTemplatePage() {
   const { t } = useTranslation(['admin', 'common']);
-  const { confirm, ConfirmDialog } = useConfirm();
-  const { markDirty, resetDirty, guardClose } = useUnsavedChangesGuard(confirm);
+  const { confirm, confirmDialog } = useAdminConfirm();
 
   const [templates, setTemplates] = useState<VoucherTemplateDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +70,10 @@ export default function AdminVoucherTemplatePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  const markDirty = () => setDirty(true);
+  const resetDirty = () => setDirty(false);
 
   const [categories, setCategories] = useState<CategoryDto[]>([]);
 
@@ -225,6 +232,7 @@ export default function AdminVoucherTemplatePage() {
       }
       setForm(null);
       setEditingId(null);
+      resetDirty();
       await load();
     } catch (err) {
       toast.error(getApiError(err, t('voucherTemplateSaveFailed')));
@@ -233,48 +241,48 @@ export default function AdminVoucherTemplatePage() {
     }
   };
 
-  const handleToggle = async (template: VoucherTemplateDto) => {
-    const ok = await confirm({
+  const handleToggle = (template: VoucherTemplateDto) => {
+    confirm({
       title: t('voucherTemplateToggleTitle'),
       message: t('voucherTemplateToggleMessage', { name: template.name }),
       variant: 'warning',
       confirmLabel: template.isActive ? t('deactivate') : t('activate'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(template.id);
+        try {
+          await adminLoyaltyService.setVoucherTemplateActive(template.id, !template.isActive);
+          toast.success(t('voucherTemplateToggled'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('voucherTemplateToggleFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(template.id);
-    try {
-      await adminLoyaltyService.setVoucherTemplateActive(template.id, !template.isActive);
-      toast.success(t('voucherTemplateToggled'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('voucherTemplateToggleFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
-  const handleDelete = async (template: VoucherTemplateDto) => {
-    const ok = await confirm({
+  const handleDelete = (template: VoucherTemplateDto) => {
+    confirm({
       title: t('voucherTemplateDeleteTitle'),
       message: t('voucherTemplateDeleteMessage', { name: template.name }),
       variant: 'danger',
       confirmLabel: t('common:delete'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(template.id);
+        try {
+          await adminLoyaltyService.deleteVoucherTemplate(template.id);
+          toast.success(t('voucherTemplateDeleted'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('voucherTemplateDeleteFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(template.id);
-    try {
-      await adminLoyaltyService.deleteVoucherTemplate(template.id);
-      toast.success(t('voucherTemplateDeleted'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('voucherTemplateDeleteFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
   const openGrant = (template: VoucherTemplateDto) => {
@@ -332,18 +340,33 @@ export default function AdminVoucherTemplatePage() {
     }
   };
 
+  const discountTypeOptions: AdminSelectOption[] = DISCOUNT_TYPES.map((type) => ({
+    value: type,
+    label: type === 'Percentage' ? t('discountTypePercent') : t('discountTypeFixed'),
+  }));
+
+  const categoryOptions: AdminSelectOption[] = [
+    ...categories.map((category) => ({ value: category.id, label: category.name })),
+    ...(form && form.categoryId && !categories.some((c) => c.id === form.categoryId)
+      ? [{ value: form.categoryId, label: form.categoryId }]
+      : []),
+  ];
+
   return (
-    <AdminLayout title={t('voucherTemplateTitle')}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-500">{t('voucherTemplateSubtitle')}</p>
+    <AdminPageLayout
+      title={t('voucherTemplateTitle')}
+      onRefresh={() => void load()}
+      actions={
         <button
           onClick={openCreate}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
           <FiPlus size={15} aria-hidden />
           {t('voucherTemplateCreate')}
         </button>
-      </div>
+      }
+    >
+      <p className="mb-4 text-sm text-gray-500">{t('voucherTemplateSubtitle')}</p>
 
       <div className="mb-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
         <h3 className="mb-1 text-sm font-semibold text-gray-800">{t('voucherTemplateGrantTitle')}</h3>
@@ -361,6 +384,9 @@ export default function AdminVoucherTemplatePage() {
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
+                <th className="w-12 px-3 py-3 text-left font-semibold text-gray-600">
+                  <span className="sr-only">{t('actions')}</span>
+                </th>
                 <th className="px-4 py-3 text-left font-semibold text-gray-600">
                   {t('voucherTemplateName')}
                 </th>
@@ -376,14 +402,57 @@ export default function AdminVoucherTemplatePage() {
                 <th className="px-4 py-3 text-center font-semibold text-gray-600">
                   {t('status')}
                 </th>
-                <th className="px-4 py-3 text-right font-semibold text-gray-600">
-                  {t('actions')}
-                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {templates.map((template) => (
                 <tr key={template.id} className="hover:bg-gray-50">
+                  <td className="px-3 py-3 text-left">
+                    <div className="flex items-center justify-start gap-1.5">
+                      <button
+                        onClick={() => openGrant(template)}
+                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                        title={t('voucherTemplateGrantAction')}
+                        aria-label={t('voucherTemplateGrantAction')}
+                      >
+                        <FiGift size={14} aria-hidden />
+                      </button>
+                      <button
+                        onClick={() => openEdit(template)}
+                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-rose-600"
+                        title={t('edit')}
+                        aria-label={t('edit')}
+                      >
+                        <FiEdit2 size={14} aria-hidden />
+                      </button>
+                      <button
+                        onClick={() => handleToggle(template)}
+                        disabled={actionId === template.id}
+                        className={`rounded-lg p-2 transition-colors disabled:opacity-50 ${
+                          template.isActive
+                            ? 'text-green-600 hover:bg-green-50'
+                            : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+                        }`}
+                        title={template.isActive ? t('deactivate') : t('activate')}
+                        aria-label={template.isActive ? t('deactivate') : t('activate')}
+                      >
+                        {template.isActive ? (
+                          <FiToggleRight size={16} aria-hidden />
+                        ) : (
+                          <FiToggleLeft size={16} aria-hidden />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => handleDelete(template)}
+                        disabled={actionId === template.id}
+                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        title={t('delete')}
+                        aria-label={t('delete')}
+                      >
+                        <FiTrash2 size={14} aria-hidden />
+                      </button>
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <button
                       onClick={() => openGrant(template)}
@@ -437,52 +506,6 @@ export default function AdminVoucherTemplatePage() {
                       {template.isActive ? t('active') : t('inactive')}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openGrant(template)}
-                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        title={t('voucherTemplateGrantAction')}
-                        aria-label={t('voucherTemplateGrantAction')}
-                      >
-                        <FiGift size={14} aria-hidden />
-                      </button>
-                      <button
-                        onClick={() => openEdit(template)}
-                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-rose-600"
-                        title={t('edit')}
-                        aria-label={t('edit')}
-                      >
-                        <FiEdit2 size={14} aria-hidden />
-                      </button>
-                      <button
-                        onClick={() => handleToggle(template)}
-                        disabled={actionId === template.id}
-                        className={`rounded-lg p-2 transition-colors disabled:opacity-50 ${
-                          template.isActive
-                            ? 'text-green-600 hover:bg-green-50'
-                            : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
-                        }`}
-                        title={template.isActive ? t('deactivate') : t('activate')}
-                        aria-label={template.isActive ? t('deactivate') : t('activate')}
-                      >
-                        {template.isActive ? (
-                          <FiToggleRight size={16} aria-hidden />
-                        ) : (
-                          <FiToggleLeft size={16} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(template)}
-                        disabled={actionId === template.id}
-                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                        title={t('delete')}
-                        aria-label={t('delete')}
-                      >
-                        <FiTrash2 size={14} aria-hidden />
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -490,29 +513,18 @@ export default function AdminVoucherTemplatePage() {
         </div>
       )}
 
-      <Modal
-        isOpen={form !== null}
-        onClose={() => void guardClose(closeForm)}
+      <AdminFormDrawer
+        open={form !== null}
+        onClose={closeForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
         title={editingId ? t('voucherTemplateEditTitle') : t('voucherTemplateCreate')}
-        size="lg"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => void guardClose(closeForm)}
-              disabled={saving}
-              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-            >
-              {t('common:cancel')}
-            </button>
-            <button
-              onClick={() => void handleSubmit()}
-              disabled={saving}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              {saving ? t('saving') : t('save')}
-            </button>
-          </div>
-        }
+        saving={saving}
+        isDirty={dirty}
+        submitLabel={t('save')}
+        cancelLabel={t('common:cancel')}
       >
         {form && (
           <div className="space-y-3">
@@ -541,22 +553,17 @@ export default function AdminVoucherTemplatePage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
+                <p className="mb-1 block text-xs font-semibold text-gray-600">
                   {t('voucherTemplateDiscountType')}
-                </label>
-                <select
+                </p>
+                <AdminSelect
+                  options={discountTypeOptions}
                   value={form.discountType}
-                  onChange={(event) =>
-                    patchForm({ discountType: event.target.value as LoyaltyDiscountType })
+                  onChange={(value) =>
+                    patchForm({ discountType: (value ?? 'Percentage') as LoyaltyDiscountType })
                   }
-                  className={INPUT_CLS}
-                >
-                  {DISCOUNT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type === 'Percentage' ? t('discountTypePercent') : t('discountTypeFixed')}
-                    </option>
-                  ))}
-                </select>
+                  searchable={false}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-gray-600">
@@ -627,29 +634,21 @@ export default function AdminVoucherTemplatePage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
+                <p className="mb-1 block text-xs font-semibold text-gray-600">
                   {t('voucherTemplateCategoryId')}
-                </label>
-                <select
-                  value={form.categoryId}
-                  onChange={(event) => patchForm({ categoryId: event.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">{t('voucherTemplateAnyCategory')}</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                  {form.categoryId && !categories.some((category) => category.id === form.categoryId) && (
-                    <option value={form.categoryId}>{form.categoryId}</option>
-                  )}
-                </select>
+                </p>
+                <AdminSelect
+                  options={categoryOptions}
+                  value={form.categoryId || null}
+                  onChange={(value) => patchForm({ categoryId: value ?? '' })}
+                  placeholder={t('voucherTemplateAnyCategory')}
+                  clearable
+                />
               </div>
             </div>
           </div>
         )}
-      </Modal>
+      </AdminFormDrawer>
 
       <Modal
         isOpen={grantTemplate !== null}
@@ -815,7 +814,7 @@ export default function AdminVoucherTemplatePage() {
         )}
       </Modal>
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

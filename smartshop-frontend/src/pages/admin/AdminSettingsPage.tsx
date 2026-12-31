@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { FiEdit2, FiPlus, FiSearch, FiTrash2 } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
-import { Modal, PageLoading } from '../../components/ui';
-import { useConfirm } from '../../hooks/useConfirm';
+import { FiPlus } from 'react-icons/fi';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  FormField,
+  useAdminConfirm,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 import { appSettingService } from '../../services/appSettingService';
 import type { AppSettingDto, AppSettingDataType } from '../../types/appSetting';
 import { getApiError } from '../../utils/errorHandler';
@@ -20,9 +28,13 @@ interface SettingForm {
 
 const EMPTY_FORM: SettingForm = { key: '', value: '', dataType: 'text', description: '' };
 
+const INPUT_CLS =
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30 disabled:bg-gray-50 disabled:text-gray-500';
+
 export default function AdminSettingsPage() {
-  const { t } = useTranslation(['admin', 'common']);
-  const { confirm, ConfirmDialog } = useConfirm();
+  const { t, i18n } = useTranslation(['admin', 'common']);
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
 
   const [settings, setSettings] = useState<AppSettingDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,7 +79,29 @@ export default function AdminSettingsPage() {
       description: setting.description ?? '',
     });
 
-  const handleSave = async () => {
+  const isEditing = !!form && settings.some((setting) => setting.key === form.key);
+
+  const isFormDirty = useMemo(() => {
+    if (!form) return false;
+    if (!isEditing) {
+      return (
+        form.key !== EMPTY_FORM.key ||
+        form.value !== EMPTY_FORM.value ||
+        form.dataType !== EMPTY_FORM.dataType ||
+        form.description !== EMPTY_FORM.description
+      );
+    }
+    const original = settings.find((setting) => setting.key === form.key);
+    if (!original) return true;
+    return (
+      form.value !== original.value ||
+      form.dataType !== original.dataType ||
+      form.description !== (original.description ?? '')
+    );
+  }, [form, isEditing, settings]);
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
     if (!form) return;
     if (!form.key.trim()) {
       toast.error(t('settingsKeyRequired'));
@@ -91,201 +125,208 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleDelete = async (setting: AppSettingDto) => {
-    const ok = await confirm({
+  const handleDelete = (setting: AppSettingDto) => {
+    confirm({
       title: t('settingsDeleteTitle'),
       message: t('settingsDeleteMessage', { key: setting.key }),
       variant: 'danger',
       confirmLabel: t('common:delete'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        try {
+          await appSettingService.remove(setting.key);
+          toast.success(t('settingsDeleted'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('settingsDeleteFailed')));
+          throw err;
+        }
+      },
     });
-    if (!ok) return;
-
-    try {
-      await appSettingService.remove(setting.key);
-      toast.success(t('settingsDeleted'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('settingsDeleteFailed')));
-    }
   };
 
-  const isEditing = !!form && settings.some((setting) => setting.key === form.key);
-  const inputCls =
-    'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200';
+  const columns: AdminTableColumn<AppSettingDto>[] = [
+    {
+      key: 'key',
+      header: t('settingsKey'),
+      filterType: 'text',
+      filterValue: (setting) => setting.key,
+      render: (setting) => (
+        <span className="break-all font-mono text-xs font-semibold text-gray-800 sm:text-sm">
+          {setting.key}
+        </span>
+      ),
+    },
+    {
+      key: 'value',
+      header: t('settingsValue'),
+      filterType: 'text',
+      filterValue: (setting) => setting.value,
+      render: (setting) => (
+        <code className="break-all rounded bg-rose-50 px-2 py-0.5 text-xs text-rose-700">
+          {setting.value || '—'}
+        </code>
+      ),
+    },
+    {
+      key: 'dataType',
+      header: t('settingsType'),
+      filterType: 'select',
+      filterOptions: DATA_TYPES.map((type) => ({ value: type, label: type })),
+      filterValue: (setting) => setting.dataType,
+      render: (setting) => (
+        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+          {setting.dataType}
+        </span>
+      ),
+    },
+    {
+      key: 'description',
+      header: t('settingsDescription'),
+      filterType: 'text',
+      filterValue: (setting) => setting.description ?? '',
+      render: (setting) => (
+        <span className="text-xs text-gray-500">{setting.description || '—'}</span>
+      ),
+    },
+    {
+      key: 'updatedAt',
+      header: t('settingsUpdatedAt'),
+      filterType: 'date',
+      filterValue: (setting) => setting.updatedAt.slice(0, 10),
+      render: (setting) => (
+        <span className="text-xs text-gray-400">
+          {new Date(setting.updatedAt).toLocaleString(locale)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (setting) => (
+        <AdminRowActions
+          actions={[
+            {
+              label: t('common:edit'),
+              onClick: () => openEdit(setting),
+              variant: 'edit',
+            },
+            {
+              label: t('common:delete'),
+              onClick: () => handleDelete(setting),
+              variant: 'delete',
+            },
+          ]}
+        />
+      ),
+    },
+  ];
 
   return (
-    <AdminLayout title={t('navSettings')}>
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-500">{t('settingsSubtitle')}</p>
-        <div className="flex gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <FiSearch
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              aria-hidden
-            />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('settingsSearchPlaceholder')}
-              className={`${inputCls} pl-8`}
-            />
-          </div>
-          <button
-            onClick={openCreate}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
-          >
-            <FiPlus size={15} aria-hidden />
-            <span className="hidden sm:inline">{t('settingsAdd')}</span>
-          </button>
-        </div>
-      </div>
+    <AdminPageLayout
+      title={t('navSettings')}
+      onRefresh={load}
+      actions={
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+        >
+          <FiPlus size={15} aria-hidden />
+          {t('settingsAdd')}
+        </button>
+      }
+    >
+      <p className="mb-3 text-sm text-gray-500">{t('settingsSubtitle')}</p>
 
-      {loading ? (
-        <PageLoading label={t('common:loading')} />
-      ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-white py-14 text-center text-sm text-gray-400">
-          {settings.length === 0 ? t('settingsEmpty') : t('settingsNoMatch')}
-        </div>
-      ) : (
-        <ul className="space-y-2">
-          {filtered.map((setting) => (
-            <li key={setting.key} className="rounded-xl border bg-white p-3 sm:p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="break-all font-mono text-xs font-semibold text-gray-800 sm:text-sm">
-                    {setting.key}
-                  </p>
-                  {setting.description && (
-                    <p className="mt-0.5 text-xs text-gray-500">{setting.description}</p>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    onClick={() => openEdit(setting)}
-                    title={t('common:edit')}
-                    aria-label={t('common:edit')}
-                    className="rounded-lg bg-gray-50 p-2 text-gray-600 transition-colors hover:bg-gray-100"
-                  >
-                    <FiEdit2 size={14} aria-hidden />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(setting)}
-                    title={t('common:delete')}
-                    aria-label={t('common:delete')}
-                    className="rounded-lg bg-red-50 p-2 text-red-600 transition-colors hover:bg-red-100"
-                  >
-                    <FiTrash2 size={14} aria-hidden />
-                  </button>
-                </div>
-              </div>
+      <AdminDataTable
+        columns={columns}
+        data={filtered}
+        getRowId={(setting) => setting.key}
+        isLoading={loading}
+        filters={{
+          fields: [
+            {
+              key: 'search',
+              label: t('settingsSearchPlaceholder'),
+              type: 'search',
+              placeholder: t('settingsSearchPlaceholder'),
+            },
+          ],
+          values: { search },
+          onChange: (key, value) => {
+            if (key === 'search') setSearch(value);
+          },
+          onReset: () => setSearch(''),
+          isLoading: loading,
+        }}
+        emptyState={{
+          title: settings.length === 0 ? t('settingsEmpty') : t('settingsNoMatch'),
+        }}
+      />
 
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                  {setting.dataType}
-                </span>
-                <code className="break-all rounded bg-rose-50 px-2 py-0.5 text-xs text-rose-700">
-                  {setting.value || '—'}
-                </code>
-                <span className="text-[11px] text-gray-400">
-                  {t('settingsUpdatedAt')} {new Date(setting.updatedAt).toLocaleString('vi-VN')}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <Modal
-        isOpen={form !== null}
-        onClose={() => !saving && setForm(null)}
+      <AdminFormDrawer
+        open={form !== null}
+        onClose={() => {
+          if (!saving) setForm(null);
+        }}
+        onSubmit={handleSave}
         title={isEditing ? t('settingsEditTitle') : t('settingsAddTitle')}
-        size="md"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => setForm(null)}
-              disabled={saving}
-              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-            >
-              {t('common:cancel')}
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              {saving ? t('common:saving') : t('common:save')}
-            </button>
-          </div>
-        }
+        saving={saving}
+        submitLabel={t('common:save')}
+        cancelLabel={t('common:cancel')}
+        isDirty={isFormDirty}
       >
         {form && (
-          <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">
-                {t('settingsKey')}
-              </label>
+          <>
+            <FormField label={t('settingsKey')} required>
               <input
                 value={form.key}
                 onChange={(e) => setForm({ ...form, key: e.target.value })}
                 disabled={isEditing}
                 placeholder="AI:Search:TopN"
-                className={`${inputCls} font-mono disabled:bg-gray-100 disabled:text-gray-500`}
+                className={`${INPUT_CLS} font-mono`}
               />
               {isEditing && (
                 <p className="mt-1 text-[11px] text-gray-400">{t('settingsKeyLockedHint')}</p>
               )}
-            </div>
+            </FormField>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
-                  {t('settingsValue')}
-                </label>
+              <FormField label={t('settingsValue')} className="sm:col-span-2">
                 <input
                   value={form.value}
                   onChange={(e) => setForm({ ...form, value: e.target.value })}
-                  className={inputCls}
+                  className={INPUT_CLS}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-gray-600">
-                  {t('settingsType')}
-                </label>
-                <select
+              </FormField>
+              <FormField label={t('settingsType')}>
+                <AdminSelect
+                  options={DATA_TYPES.map((type) => ({ value: type, label: type }))}
                   value={form.dataType}
-                  onChange={(e) =>
-                    setForm({ ...form, dataType: e.target.value as AppSettingDataType })
+                  onChange={(value) =>
+                    setForm({ ...form, dataType: (value ?? 'text') as AppSettingDataType })
                   }
-                  className={inputCls}
-                >
-                  {DATA_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  clearable={false}
+                />
+              </FormField>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">
-                {t('settingsDescription')}
-              </label>
+            <FormField label={t('settingsDescription')}>
               <textarea
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                rows={2}
-                className={inputCls}
+                rows={3}
+                className="w-full resize-none rounded-xl border border-gray-300 px-3 py-2 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30"
               />
-            </div>
-          </div>
+            </FormField>
+          </>
         )}
-      </Modal>
+      </AdminFormDrawer>
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

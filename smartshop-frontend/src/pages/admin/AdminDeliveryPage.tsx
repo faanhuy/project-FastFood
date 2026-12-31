@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import AdminLayout from '../../components/AdminLayout';
+import { AdminPageLayout, useAdminConfirm } from '../../components/admin/ui';
 import AssignCourierModal from '../../components/admin/AssignCourierModal';
 import CourierManagementPanel from '../../components/admin/CourierManagementPanel';
 import ShipmentFilters from '../../components/admin/shipment/ShipmentFilters';
@@ -19,7 +19,6 @@ import type {
   ShipmentStatus,
 } from '../../types/delivery';
 import { getApiError } from '../../utils/errorHandler';
-import { useConfirm } from '../../hooks/useConfirm';
 
 const PAGE_SIZE = 20;
 const ALERT_STORAGE_PREFIX = 'smartshop:dispatch-alerted:';
@@ -27,7 +26,7 @@ const MAX_ALERT_TOASTS_PER_POLL = 3;
 
 export default function AdminDeliveryPage() {
   const { t } = useTranslation('admin');
-  const { confirm, ConfirmDialog } = useConfirm();
+  const { confirm, confirmDialog } = useAdminConfirm();
 
   const [shipments, setShipments] = useState<ShipmentListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -204,56 +203,58 @@ export default function AdminDeliveryPage() {
     });
   };
 
-  const handleAutoAssign = async () => {
-    const ok = await confirm({
+  const handleAutoAssign = () => {
+    confirm({
       title: t('shipmentAutoAssign'),
       message: t('shipmentAutoAssignConfirm'),
       variant: 'warning',
       confirmLabel: t('shipmentAutoAssign'),
       cancelLabel: t('cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        try {
+          const result = await deliveryService.autoAssign();
+          toast.success(
+            t('shipmentAutoAssignDone', { assigned: result.assigned, skipped: result.skipped }),
+          );
+          setReloadKey((key) => key + 1);
+        } catch (err) {
+          toast.error(getApiError(err, t('shipmentAutoAssignFailed')));
+          throw err;
+        }
+      },
     });
-    if (!ok) return;
-    try {
-      const result = await deliveryService.autoAssign();
-      toast.success(
-        t('shipmentAutoAssignDone', { assigned: result.assigned, skipped: result.skipped }),
-      );
-      setReloadKey((key) => key + 1);
-    } catch (err) {
-      toast.error(getApiError(err, t('shipmentAutoAssignFailed')));
-    }
   };
 
   // Huỷ nhiều vận đơn: chỉ Pending/Assigned huỷ được (state machine ở Shipment),
   // các đơn khác sẽ lỗi và được đếm riêng thay vì chặn cả loạt.
-  const handleCancelSelected = async () => {
+  const handleCancelSelected = () => {
     const ids = [...selectedIds];
     if (ids.length === 0) return;
 
-    const ok = await confirm({
+    confirm({
       title: t('shipmentCancelTitle'),
       message: t('shipmentCancelBulkMessage', { count: ids.length }),
       variant: 'danger',
       confirmLabel: t('shipmentCancel'),
       cancelLabel: t('cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        const results = await Promise.allSettled(
+          ids.map((id) => deliveryService.cancelShipment(id))
+        );
+        const success = results.filter((r) => r.status === 'fulfilled').length;
+        const failed = results.length - success;
+
+        if (success > 0) toast.success(t('shipmentCancelSuccess', { count: success }));
+        if (failed > 0) toast.error(t('shipmentCancelFailed', { count: failed }));
+
+        setSelectedIds(new Set());
+        setReloadKey((key) => key + 1);
+      },
     });
-    if (!ok) return;
-
-    const results = await Promise.allSettled(
-      ids.map((id) => deliveryService.cancelShipment(id))
-    );
-    const success = results.filter((r) => r.status === 'fulfilled').length;
-    const failed = results.length - success;
-
-    if (success > 0) toast.success(t('shipmentCancelSuccess', { count: success }));
-    if (failed > 0) toast.error(t('shipmentCancelFailed', { count: failed }));
-
-    setSelectedIds(new Set());
-    setReloadKey((key) => key + 1);
   };
 
   return (
-    <AdminLayout title={t('shipmentsTitle')}>
+    <AdminPageLayout title={t('shipmentsTitle')} onRefresh={() => setReloadKey((key) => key + 1)}>
       {/* Tabs: vận đơn và hồ sơ tài xế là 2 mảng dữ liệu khác nhau của Delivery. */}
       <div className="mb-4 flex gap-1 border-b border-gray-200">
         <button
@@ -334,7 +335,7 @@ export default function AdminDeliveryPage() {
               {t('shipmentsTotal', { count: totalCount })}
             </p>
             <button
-              onClick={() => void handleAutoAssign()}
+              onClick={handleAutoAssign}
               className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
             >
               {t('shipmentAutoAssign')}
@@ -413,7 +414,7 @@ export default function AdminDeliveryPage() {
         />
       )}
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

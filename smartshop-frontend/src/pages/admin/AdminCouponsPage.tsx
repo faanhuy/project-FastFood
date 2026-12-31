@@ -1,17 +1,25 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import AdminLayout from '../../components/AdminLayout';
 import { couponService } from '../../services/couponService';
 import type { CouponDto, CreateCouponRequest } from '../../services/couponService';
 import { formatPrice, formatDateTime } from '../../utils/formatters';
 import { getApiError } from '../../utils/errorHandler';
-import Pagination from '../../components/common/Pagination';
-import { BulkActionToolbar, AdminFilterPanel, AdminTableCheckbox } from '../../components/admin';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  FormField,
+  useAdminConfirm,
+  type AdminFilterField,
+  type AdminSelectOption,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 
-
-const INPUT_CLS =
-  'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-rose-400 focus:outline-none';
+const FIELD_CLS =
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30';
 
 const EMPTY_FORM: CreateCouponRequest = {
   code: '',
@@ -39,6 +47,7 @@ function minExpiry() {
 export default function AdminCouponsPage() {
   const { t } = useTranslation('admin');
   const { t: tToast } = useTranslation('toast');
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [coupons, setCoupons] = useState<CouponDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -50,9 +59,10 @@ export default function AdminCouponsPage() {
   const [saving, setSaving] = useState(false);
 
   // Bulk actions state
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkLoading, setBulkLoading] = useState(false);
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [allCoupons, setAllCoupons] = useState<CouponDto[] | null>(null);
+  const [columnFilterActive, setColumnFilterActive] = useState(false);
 
   const load = async (p: number = 1) => {
     setLoading(true);
@@ -74,56 +84,60 @@ export default function AdminCouponsPage() {
 
   useEffect(() => { load(page); }, [page, filterValues]);
 
+  useEffect(() => {
+    if (!columnFilterActive) { setAllCoupons(null); return; }
+    let cancelled = false;
+    void couponService.getAll({
+      page: 1,
+      pageSize: 1000,
+      search: filterValues.search || undefined,
+      isExpired: filterValues.isExpired ? filterValues.isExpired === 'true' : undefined,
+    }).then((result) => {
+      if (!cancelled) setAllCoupons(result.items);
+    }).catch(() => {
+      if (!cancelled) setAllCoupons(null);
+    });
+    return () => { cancelled = true; };
+  }, [columnFilterActive, filterValues]);
+
   const openCreate = () => {
     setForm(EMPTY_FORM);
     setFormError(null);
     setShowCreate(true);
   };
 
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(coupons.map((c) => c.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
-  };
-
-  const handleSelectOne = (id: string, checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
+  const handleBulkAction = (_actionId: string, ids: string[]) => {
+    if (ids.length === 0) return;
+    confirm({
+      title: t('bulkConfirmTitle'),
+      message: t('bulkConfirmMessage', { count: ids.length }),
+      variant: 'danger',
+      confirmLabel: t('bulkConfirm'),
+      onConfirm: async () => {
+        setBulkLoading(true);
+        try {
+          const result = await couponService.bulkDelete(ids);
+          toast.success(t('bulkResultSuccess', { count: result.succeeded }));
+          if (result.failed > 0) {
+            toast.error(t('bulkResultFailed', { count: result.failed }));
+          }
+          await load(page);
+        } catch (err) {
+          toast.error(getApiError(err, tToast('loadFailed')));
+        } finally {
+          setBulkLoading(false);
+        }
+      },
     });
-  };
-
-  const handleBulkAction = async (_actionId: string) => {
-    const ids = Array.from(selectedIds);
-    if (!confirm(t('bulkConfirmMessage', { count: ids.length }))) return;
-
-    setBulkLoading(true);
-    try {
-      const result = await couponService.bulkDelete(ids);
-      toast.success(t('bulkResultSuccess', { count: result.succeeded }));
-      if (result.failed > 0) {
-        toast.error(t('bulkResultFailed', { count: result.failed }));
-      }
-      setSelectedIds(new Set());
-      await load(page);
-    } catch (err) {
-      toast.error(getApiError(err, tToast('loadFailed')));
-    } finally {
-      setBulkLoading(false);
-    }
   };
 
   const bulkActions = [
     { id: 'delete', label: t('bulkDelete'), variant: 'danger' as const },
   ];
 
-  const filterFields = [
-    { key: 'search', type: 'text' as const, label: t('filterSearch'), placeholder: t('filterSearch') },
-    { key: 'isExpired', type: 'select' as const, label: t('filterStatus'), options: [
+  const filterFields: AdminFilterField[] = [
+    { key: 'search', type: 'search', label: t('filterSearch'), placeholder: t('filterSearch'), className: 'min-w-[240px] flex-1' },
+    { key: 'isExpired', type: 'select', label: t('filterStatus'), placeholder: t('filterAll'), options: [
       { value: 'false', label: t('filterNotExpired') },
       { value: 'true', label: t('filterExpired') },
     ]},
@@ -150,288 +164,291 @@ export default function AdminCouponsPage() {
     }
   };
 
-  const handleDelete = async (code: string) => {
-    if (!confirm(t('confirmDeleteCoupon', { code }))) return;
-    try {
-      await couponService.remove(code);
-      toast.success(tToast('couponDeleted'));
-      await load(page);
-    } catch {
-      toast.error(t('error', { ns: 'common' }));
-    }
+  const handleDelete = (code: string) => {
+    confirm({
+      title: t('bulkConfirmTitle'),
+      message: t('confirmDeleteCoupon', { code }),
+      variant: 'danger',
+      confirmLabel: t('delete'),
+      onConfirm: async () => {
+        try {
+          await couponService.remove(code);
+          toast.success(tToast('couponDeleted'));
+          await load(page);
+        } catch {
+          toast.error(t('error', { ns: 'common' }));
+        }
+      },
+    });
   };
 
   const isExpired = (expiresAt: string) => new Date(expiresAt) < new Date();
 
+  const discountTypeOptions: AdminSelectOption[] = [
+    { value: '1', label: t('discountTypePercent') },
+    { value: '2', label: t('discountTypeFixed') },
+  ];
+
+  const couponStatus = (c: CouponDto): 'active' | 'expired' | 'exhausted' => {
+    const expired = isExpired(c.expiresAt);
+    const exhausted = c.usedQuantity >= c.maxUsage;
+    if (expired) return 'expired';
+    if (exhausted) return 'exhausted';
+    return 'active';
+  };
+
+  const statusFilterOptions: AdminSelectOption[] = [
+    { value: 'active', label: t('active') },
+    { value: 'expired', label: t('expired') },
+    { value: 'exhausted', label: t('exhausted') },
+  ];
+
+  const isCouponDirty = JSON.stringify(form) !== JSON.stringify(EMPTY_FORM);
+
+  const columns: AdminTableColumn<CouponDto>[] = [
+    {
+      key: 'code',
+      header: t('code'),
+      filterType: 'text',
+      filterValue: (c) => c.code,
+      render: (c) => (
+        <>
+          <span className="font-mono font-semibold text-gray-800">{c.code}</span>
+          {c.description && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-gray-400">{c.description}</p>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'type',
+      header: t('type'),
+      filterType: 'select',
+      filterOptions: discountTypeOptions,
+      filterValue: (c) => String(c.discountType),
+      render: (c) => <span className="text-gray-600">{c.discountType === 1 ? t('percent') : t('fixed')}</span>,
+    },
+    {
+      key: 'value',
+      header: t('value'),
+      filterType: 'number',
+      filterValue: (c) => c.discountValue,
+      render: (c) => (
+        <span className="font-medium text-rose-600">
+          {c.discountType === 1 ? `${c.discountValue}%` : formatPrice(c.discountValue)}
+        </span>
+      ),
+    },
+    {
+      key: 'minOrder',
+      header: t('minOrder'),
+      headerClassName: 'hidden md:table-cell',
+      className: 'hidden md:table-cell text-gray-600',
+      filterType: 'number',
+      filterValue: (c) => c.minOrderValue,
+      render: (c) => (c.minOrderValue > 0 ? formatPrice(c.minOrderValue) : '—'),
+    },
+    {
+      key: 'used',
+      header: t('used'),
+      filterType: 'text',
+      filterValue: (c) => `${c.usedQuantity}/${c.maxUsage}`,
+      render: (c) => <span className="text-gray-600">{c.usedQuantity}/{c.maxUsage}</span>,
+    },
+    {
+      key: 'expiry',
+      header: t('expiry'),
+      headerClassName: 'hidden lg:table-cell',
+      className: 'hidden lg:table-cell text-xs text-gray-500',
+      filterType: 'text',
+      filterValue: (c) => formatDateTime(c.expiresAt),
+      render: (c) => formatDateTime(c.expiresAt),
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      filterType: 'select',
+      filterOptions: statusFilterOptions,
+      filterValue: (c) => couponStatus(c),
+      render: (c) => {
+        const status = couponStatus(c);
+        return (
+          <span
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+              status === 'active'
+                ? 'bg-green-100 text-green-700'
+                : status === 'expired'
+                ? 'bg-gray-100 text-gray-500'
+                : 'bg-orange-100 text-orange-600'
+            }`}
+          >
+            {status === 'active' ? t('active') : status === 'expired' ? t('expired') : t('exhausted')}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      className: 'text-right whitespace-nowrap',
+      render: (c) => (
+        <AdminRowActions
+          actions={[
+            { label: t('delete'), onClick: () => handleDelete(c.code), variant: 'delete' },
+          ]}
+        />
+      ),
+    },
+  ];
+
   return (
-    <AdminLayout title={t('manageCoupons')}>
-      <div className="flex justify-end mb-4">
+    <AdminPageLayout
+      title={t('manageCoupons')}
+      actions={
         <button
           onClick={openCreate}
-          className="bg-rose-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-rose-700"
+          className="inline-flex h-10 items-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
           + {t('createCoupon')}
         </button>
-      </div>
-
-      {/* Filter Panel */}
-      <div className="mb-4">
-        <AdminFilterPanel
-          fields={filterFields}
-          values={filterValues}
-          onChange={(key, value) => {
+      }
+    >
+      <AdminDataTable
+        columns={columns}
+        data={coupons}
+        allData={allCoupons ?? undefined}
+        onColumnFilterActiveChange={setColumnFilterActive}
+        getRowId={(coupon) => coupon.id}
+        isLoading={loading}
+        filters={{
+          fields: filterFields,
+          values: filterValues,
+          onChange: (key, value) => {
             setFilterValues((prev) => ({ ...prev, [key]: value }));
             setPage(1);
-          }}
-          onApply={() => load(1)}
-          onReset={() => {
+          },
+          onReset: () => {
             setFilterValues({});
             setPage(1);
-          }}
-          isLoading={loading}
-        />
-      </div>
+          },
+          isLoading: loading,
+        }}
+        bulkActions={{
+          actions: bulkActions,
+          onAction: handleBulkAction,
+          isLoading: bulkLoading,
+        }}
+        pagination={{
+          page,
+          totalPages,
+          onPageChange: setPage,
+          disabled: loading,
+        }}
+        emptyState={{
+          title: t('noData', { ns: 'common' }),
+          description: t('emptyTableHint'),
+          actionLabel: t('createCoupon'),
+          onAction: openCreate,
+        }}
+      />
 
-      {/* Create Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 my-4">
-            <h2 className="text-lg font-semibold mb-4">{t('createCoupon')}</h2>
-            <form onSubmit={handleCreate} className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('couponCode')}</label>
-                <input
-                  required
-                  className={INPUT_CLS}
-                  placeholder="VD: SALE20"
-                  value={form.code}
-                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('discountType')}</label>
-                <select
-                  className={INPUT_CLS}
-                  value={form.discountType}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, discountType: Number(e.target.value) as 1 | 2 }))
-                  }
-                >
-                  <option value={1}>{t('discountTypePercent')}</option>
-                  <option value={2}>{t('discountTypeFixed')}</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t('discountValue')} {form.discountType === 1 ? '(%)' : '(VNĐ)'}
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min={1}
-                    max={form.discountType === 1 ? 100 : undefined}
-                    className={INPUT_CLS}
-                    value={form.discountValue || ''}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, discountValue: Number(e.target.value) }))
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t('minOrderValue')}
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    className={INPUT_CLS}
-                    value={form.minOrderValue || ''}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, minOrderValue: Number(e.target.value) }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t('maxUsage')}
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min={1}
-                    className={INPUT_CLS}
-                    value={form.maxUsage || ''}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, maxUsage: Number(e.target.value) }))
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('expiryDate')}</label>
-                  <input
-                    required
-                    type="datetime-local"
-                    min={minExpiry()}
-                    className={INPUT_CLS}
-                    value={toInputValue(form.expiresAt)}
-                    onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('descriptionLabel')} <span className="text-gray-400">{t('optional')}</span>
-                </label>
-                <input
-                  className={INPUT_CLS}
-                  placeholder={t('descriptionPlaceholder')}
-                  value={form.description ?? ''}
-                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                />
-              </div>
-
-              {formError && <p className="text-sm text-red-500">{formError}</p>}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50"
-                >
-                  {t('cancel', { ns: 'common' })}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-sm bg-rose-600 text-white rounded-lg hover:bg-rose-700 disabled:opacity-60"
-                >
-                  {saving ? t('creating') : t('createCoupon')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Table */}
-      {loading ? (
-        <div className="flex items-center justify-center h-64 text-gray-400">{t('loading', { ns: 'common' })}</div>
-      ) : coupons.length === 0 ? (
-        <div className="flex items-center justify-center h-64 text-gray-400">
-          {t('noData', { ns: 'common' })}
-        </div>
-      ) : (
-        <>
-        <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 w-12">
-                  <AdminTableCheckbox
-                    checked={selectedIds.size > 0 && selectedIds.size === coupons.length}
-                    indeterminate={selectedIds.size > 0 && selectedIds.size < coupons.length}
-                    onChange={(checked) => handleSelectAll(checked)}
-                  />
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t('code')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t('type')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t('value')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 hidden md:table-cell">
-                  {t('minOrder')}
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t('used')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600 hidden lg:table-cell">
-                  {t('expiry')}
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t('status')}</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">{t('actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {coupons.map((c) => {
-                const expired = isExpired(c.expiresAt);
-                const exhausted = c.usedQuantity >= c.maxUsage;
-                const active = !expired && !exhausted;
-                return (
-                  <tr key={c.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3">
-                      <AdminTableCheckbox
-                        checked={selectedIds.has(c.id)}
-                        onChange={(checked) => handleSelectOne(c.id, checked)}
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-mono font-semibold text-gray-800">{c.code}</span>
-                      {c.description && (
-                        <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{c.description}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {c.discountType === 1 ? t('percent') : t('fixed')}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-rose-600">
-                      {c.discountType === 1
-                        ? `${c.discountValue}%`
-                        : formatPrice(c.discountValue)}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 hidden md:table-cell">
-                      {c.minOrderValue > 0 ? formatPrice(c.minOrderValue) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {c.usedQuantity}/{c.maxUsage}
-                    </td>
-                    <td className="px-4 py-3 text-gray-500 text-xs hidden lg:table-cell">
-                      {formatDateTime(c.expiresAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                          active
-                            ? 'bg-green-100 text-green-700'
-                            : expired
-                            ? 'bg-gray-100 text-gray-500'
-                            : 'bg-orange-100 text-orange-600'
-                        }`}
-                      >
-                        {active ? t('active') : expired ? t('expired') : t('exhausted')}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => handleDelete(c.code)}
-                        className="text-red-500 hover:underline text-xs"
-                      >
-                        {t('delete')}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
-
-        {/* Bulk Action Toolbar */}
-        {selectedIds.size > 0 && (
-          <BulkActionToolbar
-            selectedCount={selectedIds.size}
-            actions={bulkActions}
-            onAction={handleBulkAction}
-            isLoading={bulkLoading}
+      <AdminFormDrawer
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onSubmit={handleCreate}
+        title={t('createCoupon')}
+        saving={saving}
+        submitLabel={t('createCoupon')}
+        error={formError}
+        isDirty={isCouponDirty}
+      >
+        <FormField label={t('couponCode')} required>
+          <input
+            required
+            className={FIELD_CLS}
+            placeholder={t('couponCodePlaceholder')}
+            value={form.code}
+            onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
           />
-        )}
-        </>
-      )}
-    </AdminLayout>
+        </FormField>
+
+        <FormField label={t('discountType')} required>
+          <AdminSelect
+            options={discountTypeOptions}
+            value={String(form.discountType)}
+            onChange={(value) => setForm((f) => ({ ...f, discountType: Number(value) as 1 | 2 }))}
+            placeholder={t('selectPlaceholder')}
+            clearable={false}
+          />
+        </FormField>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FormField
+            label={`${t('discountValue')} ${form.discountType === 1 ? '(%)' : `(${t('currencyVnd')})`}`}
+            required
+          >
+            <input
+              required
+              type="number"
+              min={1}
+              max={form.discountType === 1 ? 100 : undefined}
+              className={FIELD_CLS}
+              value={form.discountValue || ''}
+              onChange={(e) => setForm((f) => ({ ...f, discountValue: Number(e.target.value) }))}
+            />
+          </FormField>
+          <FormField label={t('minOrderValue')} required>
+            <input
+              required
+              type="number"
+              min={0}
+              className={FIELD_CLS}
+              value={form.minOrderValue || ''}
+              onChange={(e) => setForm((f) => ({ ...f, minOrderValue: Number(e.target.value) }))}
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label={t('maxUsage')} required>
+            <input
+              required
+              type="number"
+              min={1}
+              className={FIELD_CLS}
+              value={form.maxUsage || ''}
+              onChange={(e) => setForm((f) => ({ ...f, maxUsage: Number(e.target.value) }))}
+            />
+          </FormField>
+          <FormField label={t('expiryDate')} required>
+            <input
+              required
+              type="datetime-local"
+              min={minExpiry()}
+              className={FIELD_CLS}
+              value={toInputValue(form.expiresAt)}
+              onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
+            />
+          </FormField>
+        </div>
+
+        <FormField label={
+          <span>
+            {t('descriptionLabel')}{' '}
+            <span className="font-normal text-gray-400">{t('optional')}</span>
+          </span>
+        }>
+          <input
+            className={FIELD_CLS}
+            placeholder={t('descriptionPlaceholder')}
+            value={form.description ?? ''}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          />
+        </FormField>
+      </AdminFormDrawer>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

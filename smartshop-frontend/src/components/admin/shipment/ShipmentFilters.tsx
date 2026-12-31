@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import AdminSelect from '../ui/AdminSelect';
 import type { AdminStore } from '../../../types/store';
 import type { ShipmentStatus } from '../../../types/delivery';
 import { SHIPMENT_STATUSES } from '../../../types/delivery';
@@ -35,60 +36,59 @@ export default function ShipmentFilters({
   const { t } = useTranslation('admin');
 
   return (
-    <div className="mb-4 flex flex-wrap items-end gap-3">
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-500">
-        {t('shipmentFilterStore')}
-        <select
-          value={storeId}
-          onChange={(e) => onStoreChange(e.target.value)}
-          className="min-w-44 rounded-lg border px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">{t('shipmentAllStores')}</option>
-          {stores.map((store) => (
-            <option key={store.id} value={store.id}>
-              {store.name}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+      <div className="min-w-44">
+        <label className="mb-1 block text-xs font-semibold text-gray-500">
+          {t('shipmentFilterStore')}
+        </label>
+        <AdminSelect
+          options={stores.map((store) => ({ value: store.id, label: store.name }))}
+          value={storeId || null}
+          onChange={(value) => onStoreChange(value ?? '')}
+          placeholder={t('shipmentAllStores')}
+          searchable
+          clearable
+        />
+      </div>
 
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-500">
-        {t('shipmentFilterStatus')}
-        <select
-          value={status}
-          onChange={(e) => onStatusChange(e.target.value as ShipmentStatus | '')}
-          className="min-w-40 rounded-lg border px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">{t('shipmentAllStatuses')}</option>
-          {SHIPMENT_STATUSES.map((item) => (
-            <option key={item} value={item}>
-              {t(`shipmentStatus${item}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="min-w-40">
+        <label className="mb-1 block text-xs font-semibold text-gray-500">
+          {t('shipmentFilterStatus')}
+        </label>
+        <AdminSelect
+          options={SHIPMENT_STATUSES.map((item) => ({
+            value: item,
+            label: t(`shipmentStatus${item}`),
+          }))}
+          value={status || null}
+          onChange={(value) => onStatusChange((value ?? '') as ShipmentStatus | '')}
+          placeholder={t('shipmentAllStatuses')}
+          searchable
+          clearable
+        />
+      </div>
 
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-500">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
         {t('shipmentFilterDate')}
         <input
           type="date"
           value={date}
           onChange={(e) => onDateChange(e.target.value)}
-          className="rounded-lg border px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30"
         />
       </label>
 
-      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:border-gray-400">
+      <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:border-rose-200">
         <input
           type="checkbox"
           checked={unassignedOnly}
           onChange={(e) => onUnassignedChange(e.target.checked)}
-          className="accent-blue-600"
+          className="accent-rose-600"
         />
         {t('shipmentFilterUnassigned')}
       </label>
 
-      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:border-gray-400">
+      <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:border-rose-200">
         <input
           type="checkbox"
           checked={staleOnly}
@@ -99,12 +99,12 @@ export default function ShipmentFilters({
       </label>
 
       <button
+        type="button"
         onClick={onReset}
-        className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:border-gray-400"
+        className="h-10 rounded-xl border border-gray-200 bg-white px-4 text-sm font-medium text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
       >
         {t('shipmentClearFilters')}
       </button>
-
     </div>
   );
 }

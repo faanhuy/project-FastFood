@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiCheck, FiDownload, FiPlay, FiRefreshCw } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
-import Pagination from '../../components/common/Pagination';
+import { FiDownload, FiPlay } from 'react-icons/fi';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 import { deliveryService } from '../../services/deliveryService';
 import type { CodRemittanceDto, CourierDto } from '../../types/delivery';
 import { formatDateTime, formatPrice } from '../../utils/formatters';
@@ -26,9 +31,11 @@ const csvCell = (value: unknown): string => {
 };
 
 export default function AdminCodPage() {
-  const { t } = useTranslation('admin');
+  const { t } = useTranslation(['admin', 'common']);
 
   const [items, setItems] = useState<CodRemittanceDto[]>([]);
+  const [allItems, setAllItems] = useState<CodRemittanceDto[] | null>(null);
+  const [columnFilterActive, setColumnFilterActive] = useState(false);
   const [couriers, setCouriers] = useState<CourierDto[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -85,6 +92,21 @@ export default function AdminCodPage() {
       cancelled = true;
     };
   }, [page, dateFilter, reloadKey, t]);
+
+  useEffect(() => {
+    if (!columnFilterActive) { setAllItems(null); return; }
+    let cancelled = false;
+    void deliveryService.getCodRemittances({
+      date: dateFilter || undefined,
+      page: 1,
+      pageSize: 1000,
+    }).then((result) => {
+      if (!cancelled) setAllItems(result.items);
+    }).catch(() => {
+      if (!cancelled) setAllItems(null);
+    });
+    return () => { cancelled = true; };
+  }, [columnFilterActive, dateFilter, reloadKey]);
 
   const runAggregate = async () => {
     if (busy) return;
@@ -178,189 +200,213 @@ export default function AdminCodPage() {
     }
   };
 
-  return (
-    <AdminLayout title={t('codPageTitle')}>
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-500">
-          {t('codFilterDate')}
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => {
-              setDateFilter(e.target.value);
-              setPage(1);
-            }}
-            className="rounded-lg border px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+  const columns: AdminTableColumn<CodRemittanceDto>[] = [
+    {
+      key: 'courier',
+      header: t('codTableCourier'),
+      filterType: 'text',
+      filterValue: (item) => courierName(item.courierId),
+      render: (item) => <span className="text-xs text-gray-700">{courierName(item.courierId)}</span>,
+    },
+    {
+      key: 'date',
+      header: t('codTableDate'),
+      filterType: 'date',
+      filterValue: (item) => item.date,
+      render: (item) => <span className="text-xs text-gray-600">{item.date}</span>,
+    },
+    {
+      key: 'expected',
+      header: t('codExpected'),
+      align: 'right',
+      headerClassName: 'text-right',
+      filterType: 'number',
+      filterValue: (item) => item.expectedAmount,
+      render: (item) => (
+        <span className="text-xs font-medium text-gray-800">{formatPrice(item.expectedAmount)}</span>
+      ),
+    },
+    {
+      key: 'remitted',
+      header: t('codRemitted'),
+      align: 'right',
+      headerClassName: 'text-right',
+      filterType: 'number',
+      filterValue: (item) => item.remittedAmount,
+      render: (item) => (
+        <span className="text-xs text-gray-700">{formatPrice(item.remittedAmount)}</span>
+      ),
+    },
+    {
+      key: 'diff',
+      header: t('codDiff'),
+      align: 'right',
+      headerClassName: 'text-right',
+      filterType: 'number',
+      filterValue: (item) => item.expectedAmount - item.remittedAmount,
+      render: (item) => {
+        const diff = item.expectedAmount - item.remittedAmount;
+        return item.status === 'Confirmed' && diff !== 0 ? (
+          <span className="text-xs font-medium text-amber-600">{formatPrice(diff)}</span>
+        ) : (
+          <span className="text-xs text-gray-300">—</span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: t('codTableStatus'),
+      filterType: 'select',
+      filterOptions: [
+        { value: 'Pending', label: t('codStatusPending') },
+        { value: 'Confirmed', label: t('codStatusConfirmed') },
+      ],
+      filterValue: (item) => item.status,
+      render: (item) => (
+        <div>
+          <span
+            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+              item.status === 'Confirmed'
+                ? 'bg-green-100 text-green-700'
+                : 'bg-yellow-100 text-yellow-700'
+            }`}
+          >
+            {item.status === 'Confirmed' ? t('codStatusConfirmed') : t('codStatusPending')}
+          </span>
+          {item.confirmedAt && (
+            <span className="mt-0.5 block text-[10px] text-gray-400">
+              {formatDateTime(item.confirmedAt)}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('codActions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (item) =>
+        item.status === 'Pending' ? (
+          <AdminRowActions
+            actions={[
+              {
+                label: t('codConfirm'),
+                onClick: () => openConfirm(item),
+                variant: 'edit',
+              },
+            ]}
           />
-        </label>
+        ) : (
+          <span className="text-gray-300">—</span>
+        ),
+    },
+  ];
 
-        <button
-          onClick={runAggregate}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-60"
-        >
-          <FiPlay size={14} />
-          {t('codRunAggregate')}
-        </button>
-
-        <button
-          onClick={exportCsv}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:border-gray-400 disabled:opacity-60"
-        >
-          <FiDownload size={14} />
-          {t('codExportCsv')}
-        </button>
-
-        <button
-          onClick={() => setReloadKey((key) => key + 1)}
-          aria-label={t('codReload')}
-          className="ml-auto rounded-lg border border-gray-200 bg-white p-2 text-gray-500 hover:border-gray-400"
-        >
-          <FiRefreshCw size={15} />
-        </button>
-      </div>
-
+  return (
+    <AdminPageLayout
+      title={t('codPageTitle')}
+      onRefresh={() => setReloadKey((key) => key + 1)}
+      actions={
+        <>
+          <button
+            type="button"
+            onClick={runAggregate}
+            disabled={busy}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-60"
+          >
+            <FiPlay size={14} aria-hidden />
+            {t('codRunAggregate')}
+          </button>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={busy}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60"
+          >
+            <FiDownload size={14} aria-hidden />
+            {t('codExportCsv')}
+          </button>
+        </>
+      }
+    >
       <p className="mb-3 text-xs text-gray-400">{t('codTotalRows', { count: totalCount })}</p>
 
-      {loading ? (
-        <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-10 animate-pulse rounded bg-gray-100" />
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-            {items.length === 0 ? (
-              <div className="py-16 text-center text-sm text-gray-400">{t('codEmpty')}</div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="border-b bg-gray-50 text-xs uppercase text-gray-500">
-                  <tr>
-                    <th className="px-4 py-3 text-left">{t('codTableCourier')}</th>
-                    <th className="px-4 py-3 text-left">{t('codTableDate')}</th>
-                    <th className="px-4 py-3 text-right">{t('codExpected')}</th>
-                    <th className="px-4 py-3 text-right">{t('codRemitted')}</th>
-                    <th className="px-4 py-3 text-right">{t('codDiff')}</th>
-                    <th className="px-4 py-3 text-left">{t('codTableStatus')}</th>
-                    <th className="px-4 py-3 text-left">{t('codActions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {items.map((item) => {
-                    const diff = item.expectedAmount - item.remittedAmount;
-                    return (
-                      <tr key={item.id} className="transition-colors hover:bg-gray-50">
-                        <td className="px-4 py-3 text-xs text-gray-700">
-                          {courierName(item.courierId)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">
-                          {item.date}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-xs font-medium text-gray-800">
-                          {formatPrice(item.expectedAmount)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-gray-700">
-                          {formatPrice(item.remittedAmount)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
-                          {item.status === 'Confirmed' && diff !== 0 ? (
-                            <span className="font-medium text-amber-600">
-                              {formatPrice(diff)}
-                            </span>
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                              item.status === 'Confirmed'
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}
-                          >
-                            {item.status === 'Confirmed'
-                              ? t('codStatusConfirmed')
-                              : t('codStatusPending')}
-                          </span>
-                          {item.confirmedAt && (
-                            <span className="mt-0.5 block text-[10px] text-gray-400">
-                              {formatDateTime(item.confirmedAt)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {item.status === 'Pending' ? (
-                            <button
-                              onClick={() => openConfirm(item)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
-                            >
-                              <FiCheck size={13} />
-                              {t('codConfirm')}
-                            </button>
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
+      <AdminDataTable
+        columns={columns}
+        data={items}
+        allData={allItems ?? undefined}
+        onColumnFilterActiveChange={setColumnFilterActive}
+        getRowId={(item) => item.id}
+        isLoading={loading}
+        filters={{
+          fields: [
+            {
+              key: 'date',
+              label: t('codFilterDate'),
+              type: 'date',
+            },
+          ],
+          values: { date: dateFilter },
+          onChange: (key, value) => {
+            if (key === 'date') {
+              setDateFilter(value);
+              setPage(1);
+            }
+          },
+          onReset: () => {
+            setDateFilter(todayInputValue());
+            setPage(1);
+          },
+          isLoading: loading,
+        }}
+        pagination={{
+          page,
+          totalPages,
+          onPageChange: setPage,
+          disabled: loading,
+        }}
+        emptyState={{
+          title: t('codEmpty'),
+        }}
+      />
 
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            disabled={loading}
-          />
-        </>
-      )}
-
-      {confirmTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
-            <h3 className="text-base font-semibold text-gray-800">{t('codConfirmTitle')}</h3>
-            <p className="mt-1 text-xs text-gray-500">
-              {courierName(confirmTarget.courierId)} · {confirmTarget.date}
-            </p>
-            <p className="mt-2 text-sm text-gray-600">
+      <AdminFormDrawer
+        open={Boolean(confirmTarget)}
+        onClose={() => {
+          if (!confirming) setConfirmTarget(null);
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submitConfirm();
+        }}
+        title={t('codConfirmTitle')}
+        subtitle={
+          confirmTarget ? `${courierName(confirmTarget.courierId)} · ${confirmTarget.date}` : undefined
+        }
+        saving={confirming}
+        submitLabel={t('codConfirm')}
+        cancelLabel={t('codCancel')}
+        isDirty={Boolean(confirmTarget && confirmAmount !== String(confirmTarget.expectedAmount))}
+      >
+        {confirmTarget && (
+          <>
+            <p className="text-sm text-gray-600">
               {t('codExpected')}: <b>{formatPrice(confirmTarget.expectedAmount)}</b>
             </p>
-
-            <label className="mt-4 block text-xs font-medium text-gray-500">
+            <label className="block text-xs font-medium text-gray-500">
               {t('codConfirmAmount')}
               <input
                 type="number"
                 min={0}
                 value={confirmAmount}
                 onChange={(e) => setConfirmAmount(e.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="mt-1 h-10 w-full rounded-xl border border-gray-300 px-3 text-sm text-gray-800 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30"
               />
             </label>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={() => setConfirmTarget(null)}
-                className="rounded-lg border px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
-              >
-                {t('codCancel')}
-              </button>
-              <button
-                onClick={submitConfirm}
-                disabled={confirming}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                {t('codConfirm')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </AdminLayout>
+          </>
+        )}
+      </AdminFormDrawer>
+    </AdminPageLayout>
   );
 }

@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiEdit2, FiTrash2, FiPlus, FiX, FiCheck, FiLayers, FiAlertTriangle } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import { FiEdit2, FiTrash2, FiPlus, FiX, FiLayers, FiAlertTriangle } from 'react-icons/fi';
+import {
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminSelect,
+  FormField,
+  useAdminConfirm,
+  type AdminSelectOption,
+} from '../../components/admin/ui';
 import { promotionService } from '../../services/promotionService';
 import { productService } from '../../services/productService';
 import { sizeService } from '../../services/sizeService';
@@ -41,6 +48,7 @@ const defaultForm = () => ({
 
 export default function AdminPromotionalPricePage() {
   const { t } = useTranslation(['admin', 'common', 'toast']);
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [campaigns, setCampaigns] = useState<PriceCampaignSummaryDto[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -167,18 +175,26 @@ export default function AdminPromotionalPricePage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm(t('campaignDeleteConfirm', { name: 'campaign' }))) return;
-    setDeletingId(id);
-    try {
-      await promotionService.deletePriceCampaign(id);
-      setCampaigns((prev) => prev.filter((c) => c.id !== id));
-      toast.success(t('campaignDeleted', { ns: 'toast' }));
-    } catch {
-      toast.error(t('campaignDeleteFailed', { ns: 'toast' }));
-    } finally {
-      setDeletingId(null);
-    }
+  const handleDelete = (id: string) => {
+    confirm({
+      title: t('delete'),
+      message: t('campaignDeleteConfirm', { name: 'campaign' }),
+      variant: 'danger',
+      confirmLabel: t('delete'),
+      cancelLabel: t('cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        setDeletingId(id);
+        try {
+          await promotionService.deletePriceCampaign(id);
+          setCampaigns((prev) => prev.filter((c) => c.id !== id));
+          toast.success(t('campaignDeleted', { ns: 'toast' }));
+        } catch {
+          toast.error(t('campaignDeleteFailed', { ns: 'toast' }));
+        } finally {
+          setDeletingId(null);
+        }
+      },
+    });
   };
 
   const addItem = async () => {
@@ -328,8 +344,10 @@ export default function AdminPromotionalPricePage() {
       }
       setShowForm(false);
       await loadCampaigns();
-    } catch (e: any) {
-      toast.error(e.response?.data?.message ?? t('saveFailed'));
+    } catch (e) {
+      const apiMessage = (e as { response?: { data?: { message?: string } } }).response?.data
+        ?.message;
+      toast.error(apiMessage ?? t('saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -338,18 +356,31 @@ export default function AdminPromotionalPricePage() {
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
+  const productOptions: AdminSelectOption[] = products.map((p) => ({
+    value: p.id,
+    label: `${p.name}${p.hasSizes ? t('hasSize') : ''}`,
+  }));
+
+  const ruleTypeOptions: AdminSelectOption[] = [
+    { value: '1', label: t('ruleTypePercent') },
+    { value: '2', label: t('ruleTypeFixed') },
+  ];
+
   return (
-    <AdminLayout title={t('managePriceCampaign')}>
-      <div className="flex items-center justify-between mb-6">
-        <p className="text-sm text-gray-500">{t('campaignDescription')}</p>
+    <AdminPageLayout
+      title={t('managePriceCampaign')}
+      onRefresh={() => void loadCampaigns()}
+      actions={
         <button
           onClick={openCreate}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
           <FiPlus size={14} />
           {t('createCampaign')}
         </button>
-      </div>
+      }
+    >
+      <p className="mb-6 text-sm text-gray-500">{t('campaignDescription')}</p>
 
       {/* Campaign list */}
       <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
@@ -361,17 +392,38 @@ export default function AdminPromotionalPricePage() {
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
+                <th className="w-12 px-3 py-3 text-left font-semibold text-gray-600">
+                  <span className="sr-only">{t('actions')}</span>
+                </th>
                 <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('campaignName')}</th>
                 <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('campaignTime')}</th>
                 <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('campaignScope')}</th>
                 <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('campaignItemCount')}</th>
                 <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('status')}</th>
-                <th className="text-right px-5 py-3 font-semibold text-gray-600">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {campaigns.map((c) => (
                 <tr key={c.id} className="hover:bg-gray-50">
+                  <td className="px-3 py-3 text-left">
+                    <div className="flex items-center justify-start gap-1">
+                      <button
+                        onClick={() => openEdit(c.id)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-rose-600 transition-colors"
+                        title={t('edit')}
+                      >
+                        <FiEdit2 size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(c.id)}
+                        disabled={deletingId === c.id}
+                        className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
+                        title={t('delete')}
+                      >
+                        <FiTrash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
                   <td className="px-5 py-3 font-medium text-gray-800">{c.name}</td>
                   <td className="px-5 py-3 text-center text-gray-600 text-xs">
                     {formatDate(c.startsAt)} — {formatDate(c.endsAt)}
@@ -397,25 +449,6 @@ export default function AdminPromotionalPricePage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => openEdit(c.id)}
-                        className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-rose-600 transition-colors"
-                        title={t('edit')}
-                      >
-                        <FiEdit2 size={14} />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(c.id)}
-                        disabled={deletingId === c.id}
-                        className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
-                        title={t('delete')}
-                      >
-                        <FiTrash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -423,28 +456,17 @@ export default function AdminPromotionalPricePage() {
         )}
       </div>
 
-      {/* Form modal */}
-      {showForm && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/50 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-8">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-base font-semibold text-gray-800">
-                {editingId ? t('editCampaign') : t('createCampaign')}
-              </h3>
-              <button
-                onClick={() => setShowForm(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"
-              >
-                <FiX size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
+      <AdminFormDrawer
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        onSubmit={handleSubmit}
+        title={editingId ? t('editCampaign') : t('createCampaign')}
+        saving={saving}
+        submitLabel={editingId ? t('update') : t('create')}
+        widthClass="max-w-2xl"
+      >
               {/* Name */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('campaignName')} <span className="text-red-500">*</span>
-                </label>
+              <FormField label={t('campaignName')} required>
                 <input
                   type="text"
                   value={form.name}
@@ -452,32 +474,26 @@ export default function AdminPromotionalPricePage() {
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
                   placeholder={t('campaignNamePlaceholder')}
                 />
-              </div>
+              </FormField>
 
               {/* Dates */}
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t('campaignStartsAt')} <span className="text-red-500">*</span>
-                  </label>
+                <FormField label={t('campaignStartsAt')} required>
                   <input
                     type="datetime-local"
                     value={form.startsAt}
                     onChange={(e) => setForm((p) => ({ ...p, startsAt: e.target.value }))}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    {t('campaignEndsAt')} <span className="text-red-500">*</span>
-                  </label>
+                </FormField>
+                <FormField label={t('campaignEndsAt')} required>
                   <input
                     type="datetime-local"
                     value={form.endsAt}
                     onChange={(e) => setForm((p) => ({ ...p, endsAt: e.target.value }))}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
                   />
-                </div>
+                </FormField>
               </div>
 
               {/* Scope */}
@@ -556,27 +572,22 @@ export default function AdminPromotionalPricePage() {
                       <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden">
                         {/* Product selector row */}
                         <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-50 border-b border-gray-100">
-                          <select
-                            value={it.productId}
-                            onChange={(e) => handleProductChange(idx, e.target.value)}
-                            className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:ring-1 focus:ring-rose-400 focus:outline-none bg-white"
-                          >
-                            {products.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}{p.hasSizes ? t('hasSize') : ''}
-                              </option>
-                            ))}
-                          </select>
+                          <AdminSelect
+                            options={productOptions}
+                            value={it.productId || null}
+                            onChange={(value) => void handleProductChange(idx, value ?? '')}
+                            className="flex-1"
+                          />
                           {!it.hasSizes && (
                             <>
-                              <select
-                                value={it.ruleType}
-                                onChange={(e) => updateItem(idx, { ruleType: Number(e.target.value) })}
-                                className="w-36 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-rose-400 bg-white"
-                              >
-                                <option value={1}>{t('ruleTypePercent')}</option>
-                                <option value={2}>{t('ruleTypeFixed')}</option>
-                              </select>
+                              <div className="w-36 shrink-0">
+                                <AdminSelect
+                                  options={ruleTypeOptions}
+                                  value={String(it.ruleType)}
+                                  onChange={(value) => updateItem(idx, { ruleType: Number(value) })}
+                                  clearable={false}
+                                />
+                              </div>
                               <div className="relative w-24">
                                 <input
                                   type="number"
@@ -653,31 +664,7 @@ export default function AdminPromotionalPricePage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg"
-                >
-                  {t('cancel', { ns: 'common' })}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg disabled:opacity-50 flex items-center gap-2"
-                >
-                  {saving ? (
-                    <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                  ) : (
-                    <FiCheck size={14} />
-                  )}
-                  {editingId ? t('update') : t('create')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      </AdminFormDrawer>
 
       {/* Size price popup */}
       {sizePopupIdx !== null && form.items[sizePopupIdx]?.hasSizes && (
@@ -711,14 +698,16 @@ export default function AdminPromotionalPricePage() {
                   >
                     <p className="text-xs font-semibold text-gray-800 mb-2">{se.sizeLabel}</p>
                     <div className="flex items-center gap-2">
-                      <select
-                        value={se.ruleType}
-                        onChange={(e) => updateSizeEntry(sizePopupIdx!, si, { ruleType: Number(e.target.value) })}
-                        className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-rose-400 bg-white"
-                      >
-                        <option value={1}>{t('ruleTypePercent')}</option>
-                        <option value={2}>{t('ruleTypeFixed')}</option>
-                      </select>
+                      <div className="flex-1">
+                        <AdminSelect
+                          options={ruleTypeOptions}
+                          value={String(se.ruleType)}
+                          onChange={(value) =>
+                            updateSizeEntry(sizePopupIdx!, si, { ruleType: Number(value) })
+                          }
+                          clearable={false}
+                        />
+                      </div>
                       <div className="relative w-24">
                         <input
                           type="number"
@@ -765,6 +754,8 @@ export default function AdminPromotionalPricePage() {
           </div>
         </div>
       )}
-    </AdminLayout>
+
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

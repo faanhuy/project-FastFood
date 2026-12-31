@@ -10,8 +10,12 @@ interface ChatStore {
   messages: ChatMessage[];
   isOpen: boolean;
   isLoading: boolean;
+  hasUnread: boolean;
 
   toggleOpen: () => void;
+  open: () => void;
+  close: () => void;
+  markRead: () => void;
   sendMessage: (message: string) => Promise<void>;
   clearSession: () => void;
 }
@@ -24,8 +28,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   messages: [],
   isOpen: false,
   isLoading: false,
+  hasUnread: false,
 
-  toggleOpen: () => set((state) => ({ isOpen: !state.isOpen })),
+  toggleOpen: () => set((state) => ({ isOpen: !state.isOpen, hasUnread: state.isOpen ? state.hasUnread : false })),
+  open: () => set({ isOpen: true, hasUnread: false }),
+  close: () => set({ isOpen: false }),
+  markRead: () => set({ hasUnread: false }),
 
   sendMessage: async (message: string) => {
     const userMessage: ChatMessage = {
@@ -54,7 +62,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             content: token,
             createdAt: new Date().toISOString(),
           };
-          return { messages: [...state.messages, reply] };
+          return { messages: [...state.messages, reply], hasUnread: state.isOpen ? state.hasUnread : true };
         }
 
         const last = state.messages[state.messages.length - 1];

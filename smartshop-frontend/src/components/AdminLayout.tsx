@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   FiGrid, FiPackage, FiShoppingBag, FiTag, FiLogOut, FiMenu,
   FiExternalLink, FiMapPin, FiArchive, FiPercent, FiSliders,
-  FiLayers, FiRotateCcw, FiChevronDown, FiChevronRight, FiUsers, FiActivity,
+  FiLayers, FiRotateCcw, FiChevronDown, FiUsers, FiActivity,
   FiTruck, FiDollarSign, FiRefreshCw, FiImage, FiMessageSquare, FiSettings,
   FiAward, FiCalendar, FiZap,
 } from 'react-icons/fi';
@@ -15,6 +15,14 @@ import { useAdminRefreshStore } from '../store/useAdminRefreshStore';
 interface AdminLayoutProps {
   children: React.ReactNode;
   title: string;
+  /** Dòng phụ dưới tiêu đề trang (chào nhanh, mô tả ngắn). */
+  subtitle?: string;
+  /** Cụm nút hành động tùy biến (thay cho nút Làm mới mặc định). */
+  headerActions?: React.ReactNode;
+  /** Cụm hành động hiển thị ở hàng 2 trên mobile. */
+  mobileHeaderActions?: React.ReactNode;
+  /** Nút làm mới gọn ở góc phải hàng 1 trên mobile. */
+  mobileRefresh?: React.ReactNode;
 }
 
 interface NavChild {
@@ -58,31 +66,42 @@ function NavGroupItem({ group, onClose }: { group: NavGroup; onClose?: () => voi
       >
         <group.icon size={16} />
         <span className="flex-1 text-left">{group.label}</span>
-        {open ? <FiChevronDown size={13} /> : <FiChevronRight size={13} />}
+        <FiChevronDown
+          size={13}
+          className={`transition-transform duration-300 ease-out ${
+            open ? 'rotate-0' : '-rotate-90'
+          }`}
+        />
       </button>
 
-      {open && (
-        <div className="mt-0.5 ml-3 pl-3 border-l border-gray-700 space-y-0.5">
-          {group.children.map(child => (
-            <NavLink
-              key={child.to}
-              to={child.to}
-              end={child.end}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-                  isActive
-                    ? 'bg-rose-600 text-white font-medium'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                }`
-              }
-            >
-              <child.icon size={14} />
-              {child.label}
-            </NavLink>
-          ))}
+      <div
+        className={`grid transition-all duration-300 ease-out ${
+          open ? 'mt-0.5 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="ml-3 space-y-0.5 border-l border-gray-700 pl-3">
+            {group.children.map(child => (
+              <NavLink
+                key={child.to}
+                to={child.to}
+                end={child.end}
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+                    isActive
+                      ? 'bg-rose-600 text-white font-medium'
+                      : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                  }`
+                }
+              >
+                <child.icon size={14} />
+                {child.label}
+              </NavLink>
+            ))}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -116,6 +135,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
         { to: '/admin/deliveries/cod',  label: t('navCodReconciliation'), icon: FiDollarSign },
         { to: '/admin/return-requests', label: t('navReturns'),    icon: FiRotateCcw   },
         { to: '/admin/feedback',       label: t('navFeedback'),   icon: FiMessageSquare },
+        { to: '/admin/support-chat',    label: t('navSupportChat'), icon: FiMessageSquare },
       ],
     },
     {
@@ -205,14 +225,14 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
   );
 }
 
-export default function AdminLayout({ children, title }: AdminLayoutProps) {
+export default function AdminLayout({ children, title, subtitle, headerActions, mobileHeaderActions, mobileRefresh }: AdminLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { t } = useTranslation('admin');
   // Remount ở cấp route (xem router RootLayout) → trang tải lại dữ liệu, không F5.
   const triggerRefresh = useAdminRefreshStore((s) => s.triggerRefresh);
 
   return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
+    <div className="flex h-screen bg-slate-50/80 overflow-hidden">
       <aside className="hidden md:flex flex-col w-56 shrink-0">
         <SidebarContent />
       </aside>
@@ -230,24 +250,59 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
       )}
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white border-b px-4 py-3 flex items-center gap-3 shrink-0">
-          <button
-            className="md:hidden text-gray-500 hover:text-gray-800"
-            onClick={() => setMobileOpen(true)}
-          >
-            <FiMenu size={20} />
-          </button>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-800 sm:text-base">{title}</h1>
-          <button
-            type="button"
-            onClick={triggerRefresh}
-            title={t('refresh')}
-            aria-label={t('refresh')}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 sm:px-3"
-          >
-            <FiRefreshCw size={14} aria-hidden />
-            <span className="hidden sm:inline">{t('refresh')}</span>
-          </button>
+        <header className="bg-white border-b px-3 py-2.5 sm:px-4 sm:py-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              aria-label={t('menu')}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 md:hidden"
+              onClick={() => setMobileOpen(true)}
+            >
+              <FiMenu size={20} />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-bold text-gray-900 sm:text-xl">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="mt-0.5 hidden truncate text-xs text-slate-500 sm:block">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+            <div className="hidden md:block">
+              {headerActions ?? (
+                <button
+                  type="button"
+                  onClick={triggerRefresh}
+                  title={t('refresh')}
+                  aria-label={t('refresh')}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <FiRefreshCw size={14} aria-hidden />
+                  <span className="hidden sm:inline">{t('refresh')}</span>
+                </button>
+              )}
+            </div>
+            {mobileRefresh ? (
+              <div className="md:hidden">{mobileRefresh}</div>
+            ) : (
+              !headerActions && (
+                <button
+                  type="button"
+                  onClick={triggerRefresh}
+                  title={t('refresh')}
+                  aria-label={t('refresh')}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 md:hidden"
+                >
+                  <FiRefreshCw size={16} aria-hidden />
+                </button>
+              )
+            )}
+          </div>
+          {mobileHeaderActions && (
+            <div className="mt-3 md:hidden">{mobileHeaderActions}</div>
+          )}
         </header>
 
         <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">

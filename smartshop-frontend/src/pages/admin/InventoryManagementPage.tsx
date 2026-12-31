@@ -1,8 +1,19 @@
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiAlertTriangle, FiEdit2, FiCheck, FiX, FiPlusCircle, FiLayers, FiEye, FiTrash2, FiPlus, FiChevronDown, FiChevronRight } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import { FiAlertTriangle, FiX, FiPlusCircle, FiLayers, FiTrash2, FiPlus, FiChevronDown, FiChevronRight } from 'react-icons/fi';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  useAdminConfirm,
+  type AdminSelectOption,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
+import { ProductSelect } from '../../components/admin/ProductSelect';
+import { getApiError } from '../../utils/errorHandler';
 import { storeService } from '../../services/storeService';
 import { sizeService } from '../../services/sizeService';
 import { productService } from '../../services/productService';
@@ -21,8 +32,10 @@ const toReceiptSizeEntry = (size: ProductSize) => ({
 });
 
 export default function InventoryManagementPage() {
-  const { t } = useTranslation(['admin', 'common', 'toast']);
+  const { t, i18n } = useTranslation(['admin', 'common', 'toast']);
   const { t: tToast } = useTranslation('toast');
+  const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [stores, setStores] = useState<Store[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
   const [storesLoading, setStoresLoading] = useState(true);
@@ -121,7 +134,7 @@ export default function InventoryManagementPage() {
 
   // Load all products once on mount — used by both stockReceipt and bySize tabs
   useEffect(() => {
-    productService.getProducts({ pageSize: 200 })
+    productService.getAdminProducts({ page: 1, pageSize: 200, isActiveFilter: true })
       .then((r) => setAllProducts(r?.items ?? []))
       .catch(() => {});
   }, []);
@@ -149,6 +162,131 @@ export default function InventoryManagementPage() {
       .catch(() => {})
       .finally(() => setSizeInventoryLoading(false));
   }, [selectedSizeProductId, tab]);
+
+  const storeOptions: AdminSelectOption[] = stores.map((store) => ({
+    value: store.id,
+    label: store.name,
+  }));
+
+  const sizeProductOptions: AdminSelectOption[] = sizeProducts.map((product) => ({
+    value: product.id,
+    label: product.name,
+  }));
+
+  const refreshData = () => {
+    if (!selectedStoreId) return;
+    void loadInventory(selectedStoreId);
+    void loadReceipts(selectedStoreId);
+  };
+
+  const handleCompleteReceipt = (receipt: StockReceiptDto) => {
+    confirm({
+      title: t('bulkConfirmTitle'),
+      message: t('confirmCompleteReceipt'),
+      variant: 'info',
+      confirmLabel: t('complete'),
+      cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setCompletingReceipt(true);
+        try {
+          await stockReceiptService.complete(receipt.id);
+          setReceipts((prev) =>
+            prev.map((r) =>
+              r.id === receipt.id ? { ...r, status: 'Completed' as const } : r,
+            ),
+          );
+          toast.success(t('stockReceiptCompleted', { ns: 'toast' }));
+        } catch (err) {
+          toast.error(getApiError(err, t('stockReceiptCompleteFailed', { ns: 'toast' })));
+        } finally {
+          setCompletingReceipt(false);
+        }
+      },
+    });
+  };
+
+  const handleCancelReceipt = (receipt: StockReceiptDto) => {
+    confirm({
+      title: t('bulkConfirmTitle'),
+      message:
+        receipt.status === 'Completed'
+          ? t('confirmCancelCompleted')
+          : t('confirmCancelReceipt'),
+      variant: 'danger',
+      confirmLabel: t('common:confirm'),
+      cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setCancellingReceipt(true);
+        try {
+          await stockReceiptService.cancel(receipt.id);
+          setReceipts((prev) =>
+            prev.map((r) =>
+              r.id === receipt.id ? { ...r, status: 'Cancelled' as const } : r,
+            ),
+          );
+          toast.success(t('stockReceiptCancelled', { ns: 'toast' }));
+        } catch (err) {
+          toast.error(getApiError(err, t('stockReceiptCancelFailed', { ns: 'toast' })));
+        } finally {
+          setCancellingReceipt(false);
+        }
+      },
+    });
+  };
+
+  const submitReceipt = async () => {
+    // Validate: every item needs a product; non-sized needs qty; sized needs ≥1 size with qty
+    const invalid = receiptItems.some((it) => {
+      if (!it.productId) return true;
+      if (!it.hasSizes) return !it.quantity || parseInt(it.quantity, 10) <= 0;
+      return !it.sizeEntries.some((se) => se.quantity !== '' && parseInt(se.quantity, 10) > 0);
+    });
+    if (receiptItems.length === 0 || invalid) {
+      toast.error(tToast('receiptFormRequired'));
+      return;
+    }
+    setCreatingReceipt(true);
+    try {
+      // Flatten items to API shape
+      const mappedItems: Array<{ productId: string; sizeId: string | null; quantity: number; notes?: string }> = [];
+      for (const it of receiptItems) {
+        if (!it.hasSizes) {
+          mappedItems.push({ productId: it.productId, sizeId: null, quantity: parseInt(it.quantity, 10), notes: it.notes || undefined });
+        } else {
+          for (const se of it.sizeEntries) {
+            if (se.quantity !== '' && parseInt(se.quantity, 10) > 0) {
+              mappedItems.push({ productId: it.productId, sizeId: se.sizeId, quantity: parseInt(se.quantity, 10), notes: it.notes || undefined });
+            }
+          }
+        }
+      }
+      if (editReceiptId) {
+        const updated = await stockReceiptService.update(editReceiptId, {
+          receiptDate,
+          notes: receiptNotes || undefined,
+          items: mappedItems,
+        });
+        setReceipts((prev) => prev.map((r) => r.id === editReceiptId ? { ...r, receiptDate: updated.receiptDate, notes: updated.notes } : r));
+        toast.success(tToast('stockReceiptUpdated'));
+      } else {
+        const req: CreateStockReceiptRequest = {
+          storeId: selectedStoreId,
+          receiptDate,
+          notes: receiptNotes || undefined,
+          items: mappedItems,
+        };
+        const created = await stockReceiptService.create(req);
+        setReceipts((prev) => [created, ...prev]);
+        toast.success(tToast('stockReceiptCreated'));
+      }
+      setCreateReceiptOpen(false);
+      setEditReceiptId(null);
+    } catch (err) {
+      toast.error(getApiError(err, editReceiptId ? tToast('stockReceiptUpdateFailed') : tToast('stockReceiptCreateFailed')));
+    } finally {
+      setCreatingReceipt(false);
+    }
+  };
 
   const displayedItems = tab === 'lowStock'
     ? inventory.filter((i) => i.quantity <= i.lowStockThreshold)
@@ -193,23 +331,320 @@ export default function InventoryManagementPage() {
       ).map(([, group]) => group)
     : [];
 
+  const receiptStatusLabel = (status: ReceiptStatus) =>
+    status === 'Pending'
+      ? t('pending')
+      : status === 'Completed'
+        ? t('completed')
+        : t('cancelled');
+
+  const receiptStatusClass = (status: ReceiptStatus) =>
+    status === 'Pending'
+      ? 'bg-yellow-100 text-yellow-700'
+      : status === 'Completed'
+        ? 'bg-green-100 text-green-700'
+        : 'bg-gray-100 text-gray-700';
+
+  const handleEditReceipt = async (receipt: StockReceiptDto) => {
+    if (allProducts.length === 0) {
+      try {
+        const result = await productService.getAdminProducts({ page: 1, pageSize: 200, isActiveFilter: true });
+        setAllProducts(result?.items ?? []);
+      } catch {
+        /* ignore */
+      }
+    }
+    setDetailLoading(true);
+    try {
+      const detail = await stockReceiptService.getById(receipt.id);
+      setEditReceiptId(receipt.id);
+      setReceiptDate(detail.receiptDate.split('T')[0]);
+      setReceiptNotes(detail.notes ?? '');
+
+      type GroupEntry = {
+        productId: string;
+        productName: string;
+        isSized: boolean;
+        simpleQty?: string;
+        existingBySize: Record<string, string>;
+        notes: string;
+      };
+      const groups = new Map<string, GroupEntry>();
+      for (const item of detail.items) {
+        const existing = groups.get(item.productId);
+        if (existing) {
+          if (item.sizeId) existing.existingBySize[item.sizeId] = String(item.quantity);
+        } else {
+          groups.set(item.productId, {
+            productId: item.productId,
+            productName: item.productName,
+            isSized: item.sizeId !== null,
+            simpleQty: item.sizeId ? undefined : String(item.quantity),
+            existingBySize: item.sizeId ? { [item.sizeId]: String(item.quantity) } : {},
+            notes: item.notes ?? '',
+          });
+        }
+      }
+
+      const rows: typeof receiptItems = [];
+      for (const g of groups.values()) {
+        if (!g.isSized) {
+          rows.push({
+            productId: g.productId,
+            productName: g.productName,
+            hasSizes: false,
+            quantity: g.simpleQty ?? '',
+            sizeEntries: [],
+            notes: g.notes,
+          });
+        } else {
+          const allSizes = await sizeService.getProductSizes(g.productId);
+          const activeSizes = allSizes.filter((s) => s.isActive && s.sizeId);
+          rows.push({
+            productId: g.productId,
+            productName: g.productName,
+            hasSizes: true,
+            quantity: '',
+            sizeEntries: activeSizes.map((s) => {
+              const receiptSizeId = s.sizeId as string;
+              return {
+                sizeId: receiptSizeId,
+                sizeLabel: s.sizeLabel,
+                quantity: g.existingBySize[receiptSizeId] ?? '',
+              };
+            }),
+            notes: g.notes,
+          });
+        }
+      }
+      setReceiptItems(rows);
+      setCreateReceiptOpen(true);
+    } catch {
+      toast.error(t('error', { ns: 'common' }));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const inventoryColumns: AdminTableColumn<StoreInventory>[] = [
+    {
+      key: 'product',
+      header: t('product', { ns: 'common' }),
+      filterType: 'text',
+      filterValue: (item) => item.productName,
+      render: (item) => <span className="font-medium text-gray-800">{item.productName}</span>,
+    },
+    {
+      key: 'stock',
+      header: t('stock'),
+      align: 'center',
+      headerClassName: 'text-center',
+      filterType: 'number',
+      filterValue: (item) => item.quantity,
+      render: (item) => {
+        const isLow = item.quantity <= item.lowStockThreshold;
+        return (
+          <span className={`font-semibold ${isLow ? 'text-red-600' : 'text-gray-800'}`}>
+            {item.quantity}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'threshold',
+      header: t('lowStockThreshold'),
+      align: 'center',
+      headerClassName: 'text-center',
+      filterType: 'number',
+      filterValue: (item) => item.lowStockThreshold,
+      render: (item) => <span className="text-gray-500">{item.lowStockThreshold}</span>,
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      align: 'center',
+      headerClassName: 'text-center',
+      filterType: 'select',
+      filterOptions: [
+        { value: 'low', label: t('lowStock') },
+        { value: 'normal', label: t('normal') },
+      ],
+      filterValue: (item) => (item.quantity <= item.lowStockThreshold ? 'low' : 'normal'),
+      render: (item) =>
+        item.quantity <= item.lowStockThreshold ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+            <FiAlertTriangle size={10} />
+            {t('lowStock')}
+          </span>
+        ) : (
+          <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+            {t('normal')}
+          </span>
+        ),
+    },
+  ];
+
+  const receiptColumns: AdminTableColumn<StockReceiptDto>[] = [
+    {
+      key: 'receiptNumber',
+      header: t('receiptNumber'),
+      filterType: 'text',
+      filterValue: (receipt) => receipt.receiptNumber,
+      render: (receipt) => (
+        <span className="font-medium text-gray-800">{receipt.receiptNumber}</span>
+      ),
+    },
+    {
+      key: 'receiptDate',
+      header: t('receiptDate'),
+      filterType: 'date',
+      filterValue: (receipt) => receipt.receiptDate.slice(0, 10),
+      render: (receipt) => (
+        <span className="text-gray-600">
+          {new Date(receipt.receiptDate).toLocaleDateString(locale)}
+        </span>
+      ),
+    },
+    {
+      key: 'notes',
+      header: t('notes'),
+      filterType: 'text',
+      filterValue: (receipt) => receipt.notes ?? '',
+      render: (receipt) => (
+        <span className="block max-w-xs truncate text-xs text-gray-600">
+          {receipt.notes || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      align: 'center',
+      headerClassName: 'text-center',
+      filterType: 'select',
+      filterOptions: [
+        { value: 'Pending', label: t('pending') },
+        { value: 'Completed', label: t('completed') },
+        { value: 'Cancelled', label: t('cancelled') },
+      ],
+      filterValue: (receipt) => receipt.status,
+      render: (receipt) => (
+        <span
+          className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${receiptStatusClass(receipt.status)}`}
+        >
+          {receiptStatusLabel(receipt.status)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (receipt) => (
+        <AdminRowActions
+          actions={[
+            {
+              label: t('view'),
+              onClick: async () => {
+                setDetailLoading(true);
+                try {
+                  const detail = await stockReceiptService.getById(receipt.id);
+                  setCollapsedDetailProducts({});
+                  setSelectedReceipt(detail);
+                } catch {
+                  toast.error(t('error', { ns: 'common' }));
+                } finally {
+                  setDetailLoading(false);
+                }
+              },
+              disabled: detailLoading,
+              variant: 'view',
+            },
+            ...(receipt.status === 'Pending'
+              ? [
+                  {
+                    label: t('edit'),
+                    onClick: () => void handleEditReceipt(receipt),
+                    disabled: detailLoading,
+                    variant: 'edit' as const,
+                  },
+                  {
+                    label: t('complete'),
+                    onClick: () => handleCompleteReceipt(receipt),
+                    disabled: completingReceipt,
+                    variant: 'edit' as const,
+                  },
+                ]
+              : []),
+            ...(receipt.status === 'Pending' || receipt.status === 'Completed'
+              ? [
+                  {
+                    label: t('cancel', { ns: 'common' }),
+                    onClick: () => handleCancelReceipt(receipt),
+                    disabled: cancellingReceipt,
+                    variant: 'delete' as const,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      ),
+    },
+  ];
+
+  const sizeColumns: AdminTableColumn<ProductSize>[] = [
+    {
+      key: 'sizeLabel',
+      header: t('inventorySizeCol'),
+      render: (size) => <span className="font-medium text-gray-800">{size.sizeLabel}</span>,
+    },
+    {
+      key: 'stock',
+      header: t('inventoryStockCol'),
+      align: 'center',
+      headerClassName: 'text-center',
+      render: (size) => (
+        <span className="font-semibold text-gray-800">{sizeInventory[size.id] ?? 0}</span>
+      ),
+    },
+  ];
+
   return (
-    <AdminLayout title={t('manageInventory')}>
+    <AdminPageLayout
+      title={t('manageInventory')}
+      onRefresh={refreshData}
+      actions={
+        tab === 'stockReceipt' ? (
+          <button
+            onClick={() => {
+              setEditReceiptId(null);
+              setCreateReceiptOpen(true);
+              setReceiptItems([{ productId: '', productName: '', hasSizes: false, quantity: '', sizeEntries: [], notes: '' }]);
+              setReceiptDate(new Date().toISOString().split('T')[0]);
+              setReceiptNotes('');
+            }}
+            className="flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+          >
+            <FiPlus size={14} />
+            {t('createStockReceipt')}
+          </button>
+        ) : undefined
+      }
+    >
       {/* Store selector */}
       <div className="flex items-center gap-3 mb-6">
         <label className="text-sm font-medium text-gray-700 shrink-0">{t('branch')}:</label>
         {storesLoading ? (
           <div className="h-9 w-48 bg-gray-100 rounded-lg animate-pulse" />
         ) : (
-          <select
-            value={selectedStoreId}
-            onChange={(e) => setSelectedStoreId(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 bg-white"
-          >
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+          <AdminSelect
+            options={storeOptions}
+            value={selectedStoreId || null}
+            onChange={(value) => setSelectedStoreId(value ?? '')}
+            className="w-full max-w-[16rem]"
+            searchable
+          />
         )}
       </div>
 
@@ -257,350 +692,90 @@ export default function InventoryManagementPage() {
             {t('bySize')}
           </button>
         </div>
-
-        {tab === 'stockReceipt' && (
-          <button
-            onClick={() => {
-              setEditReceiptId(null);
-              setCreateReceiptOpen(true);
-              setReceiptItems([{ productId: '', productName: '', hasSizes: false, quantity: '', sizeEntries: [], notes: '' }]);
-              setReceiptDate(new Date().toISOString().split('T')[0]);
-              setReceiptNotes('');
-            }}
-            className="mb-2 flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shrink-0"
-          >
-            <FiPlus size={14} />
-            {t('createStockReceipt')}
-          </button>
-        )}
       </div>
 
       {/* Inventory table — read-only, shown for all/lowStock tabs */}
-      {(tab === 'all' || tab === 'lowStock') && <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        {inventoryLoading ? (
-          <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
-        ) : displayedItems.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-sm">
-            {tab === 'lowStock' ? t('noLowStockItems') : t('noInventoryData')}
-          </div>
-        ) : (
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b bg-gray-50">
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('product', { ns: 'common' })}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('stock')}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('lowStockThreshold')}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('status')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {displayedItems.map((item) => {
-                const isLow = item.quantity <= item.lowStockThreshold;
-                return (
-                  <tr key={item.productId} className={isLow ? 'bg-red-50/60' : 'hover:bg-gray-50'}>
-                    <td className="px-5 py-3 font-medium text-gray-800">{item.productName}</td>
-
-                    <td className="px-5 py-3 text-center">
-                      <span className={`font-semibold ${isLow ? 'text-red-600' : 'text-gray-800'}`}>
-                        {item.quantity}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-3 text-center text-gray-500">{item.lowStockThreshold}</td>
-
-                    <td className="px-5 py-3 text-center">
-                      {isLow ? (
-                        <span className="inline-flex items-center gap-1 bg-red-100 text-red-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                          <FiAlertTriangle size={10} />
-                          {t('lowStock')}
-                        </span>
-                      ) : (
-                        <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                          {t('normal')}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>}
+      {(tab === 'all' || tab === 'lowStock') && (
+        <AdminDataTable
+          columns={inventoryColumns}
+          data={displayedItems}
+          getRowId={(item) => item.productId}
+          isLoading={inventoryLoading}
+          rowClassName={(item) =>
+            item.quantity <= item.lowStockThreshold ? 'bg-red-50/60' : ''
+          }
+          emptyState={{
+            title: tab === 'lowStock' ? t('noLowStockItems') : t('noInventoryData'),
+          }}
+        />
+      )}
 
       {/* Stock Receipt section */}
       {tab === 'stockReceipt' && (
-        <div className="space-y-4">
-          {/* Filter */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <label className="text-sm font-medium text-gray-700 shrink-0">{t('status')}:</label>
-            <div className="flex gap-2">
-              {(['all', 'Pending', 'Completed', 'Cancelled'] as const).map((status) => (
-                <button
-                  key={status}
-                  onClick={() => setReceiptStatusFilter(status)}
-                  className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${
-                    receiptStatusFilter === status
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {status === 'all' ? t('all', { ns: 'common' }) : status === 'Pending' ? t('pending') : status === 'Completed' ? t('completed') : t('cancelled')}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Receipts table */}
-          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-            {receiptsLoading ? (
-              <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
-            ) : receipts.length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-sm">{t('noReceipts')}</div>
-            ) : (
-              <table className="w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b bg-gray-50">
-                    <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('receiptNumber')}</th>
-                    <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('receiptDate')}</th>
-                    <th className="text-left px-5 py-3 font-semibold text-gray-600 hidden sm:table-cell">{t('notes')}</th>
-                    <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('status')}</th>
-                    <th className="text-right px-5 py-3 font-semibold text-gray-600">{t('actions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {receipts.map((receipt) => (
-                    <tr key={receipt.id} className="hover:bg-gray-50">
-                      <td className="px-5 py-3 font-medium text-gray-800">{receipt.receiptNumber}</td>
-                      <td className="px-5 py-3 text-gray-600">
-                        {new Date(receipt.receiptDate).toLocaleDateString('vi-VN')}
-                      </td>
-                      <td className="px-5 py-3 text-gray-600 text-xs hidden sm:table-cell truncate">
-                        {receipt.notes || '—'}
-                      </td>
-                      <td className="px-5 py-3 text-center">
-                        <span
-                          className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${
-                            receipt.status === 'Pending'
-                              ? 'bg-yellow-100 text-yellow-700'
-                              : receipt.status === 'Completed'
-                              ? 'bg-green-100 text-green-700'
-                              : 'bg-gray-100 text-gray-700'
-                          }`}
-                        >
-                          {receipt.status === 'Pending' ? t('pending') : receipt.status === 'Completed' ? t('completed') : t('cancelled')}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={async () => {
-                              setDetailLoading(true);
-                              try {
-                                const detail = await stockReceiptService.getById(receipt.id);
-                                setCollapsedDetailProducts({});
-                                setSelectedReceipt(detail);
-                              } catch {
-                                toast.error(t('error', { ns: 'common' }));
-                              } finally {
-                                setDetailLoading(false);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                            title={t('view')}
-                          >
-                            <FiEye size={14} />
-                          </button>
-                          {receipt.status === 'Pending' && (
-                            <button
-                              onClick={async () => {
-                                if (allProducts.length === 0) {
-                                  try {
-                                    const result = await productService.getProducts({ pageSize: 200 });
-                                    setAllProducts(result?.items ?? []);
-                                  } catch { /* ignore */ }
-                                }
-                                setDetailLoading(true);
-                                try {
-                                  const detail = await stockReceiptService.getById(receipt.id);
-                                  setEditReceiptId(receipt.id);
-                                  setReceiptDate(detail.receiptDate.split('T')[0]);
-                                  setReceiptNotes(detail.notes ?? '');
-
-                                  // Group items by productId; sized products get sizeEntries
-                                  type GroupEntry = {
-                                    productId: string; productName: string; isSized: boolean;
-                                    simpleQty?: string;
-                                    existingBySize: Record<string, string>; // sizeId -> qty
-                                    notes: string;
-                                  };
-                                  const groups = new Map<string, GroupEntry>();
-                                  for (const item of detail.items) {
-                                    const existing = groups.get(item.productId);
-                                    if (existing) {
-                                      if (item.sizeId) existing.existingBySize[item.sizeId] = String(item.quantity);
-                                    } else {
-                                      groups.set(item.productId, {
-                                        productId: item.productId, productName: item.productName,
-                                        isSized: item.sizeId !== null,
-                                        simpleQty: item.sizeId ? undefined : String(item.quantity),
-                                        existingBySize: item.sizeId ? { [item.sizeId]: String(item.quantity) } : {},
-                                        notes: item.notes ?? '',
-                                      });
-                                    }
-                                  }
-
-                                  const rows: typeof receiptItems = [];
-                                  for (const g of groups.values()) {
-                                    if (!g.isSized) {
-                                      rows.push({ productId: g.productId, productName: g.productName, hasSizes: false, quantity: g.simpleQty ?? '', sizeEntries: [], notes: g.notes });
-                                    } else {
-                                      const allSizes = await sizeService.getProductSizes(g.productId);
-                                      const activeSizes = allSizes.filter(s => s.isActive && s.sizeId);
-                                      rows.push({
-                                        productId: g.productId, productName: g.productName, hasSizes: true, quantity: '',
-                                        sizeEntries: activeSizes.map(s => {
-                                          const receiptSizeId = s.sizeId as string;
-                                          return {
-                                            sizeId: receiptSizeId,
-                                            sizeLabel: s.sizeLabel,
-                                            quantity: g.existingBySize[receiptSizeId] ?? '',
-                                          };
-                                        }),
-                                        notes: g.notes,
-                                      });
-                                    }
-                                  }
-                                  setReceiptItems(rows);
-                                  setCreateReceiptOpen(true);
-                                } catch {
-                                  toast.error(t('error', { ns: 'common' }));
-                                } finally {
-                                  setDetailLoading(false);
-                                }
-                              }}
-                              disabled={detailLoading}
-                              className="p-1.5 rounded-lg text-gray-500 hover:bg-yellow-50 hover:text-yellow-600 transition-colors disabled:opacity-50"
-                              title={t('edit')}
-                            >
-                              <FiEdit2 size={14} />
-                            </button>
-                          )}
-                          {receipt.status === 'Pending' && (
-                            <button
-                              onClick={async () => {
-                                if (!confirm(t('confirmCompleteReceipt'))) return;
-                                setCompletingReceipt(true);
-                                try {
-                                  await stockReceiptService.complete(receipt.id);
-                                  setReceipts((prev) =>
-                                    prev.map((r) =>
-                                      r.id === receipt.id ? { ...r, status: 'Completed' as const } : r,
-                                    ),
-                                  );
-                                  toast.success(t('stockReceiptCompleted', { ns: 'toast' }));
-                                } catch (err: any) {
-                                  toast.error(err.response?.data?.message ?? t('stockReceiptCompleteFailed', { ns: 'toast' }));
-                                } finally {
-                                  setCompletingReceipt(false);
-                                }
-                              }}
-                              disabled={completingReceipt}
-                              className="p-1.5 rounded-lg text-gray-500 hover:bg-green-50 hover:text-green-600 transition-colors disabled:opacity-50"
-                              title={t('complete')}
-                            >
-                              <FiCheck size={14} />
-                            </button>
-                          )}
-                          {(receipt.status === 'Pending' || receipt.status === 'Completed') && (
-                            <button
-                              onClick={async () => {
-                                const msg = receipt.status === 'Completed'
-                                  ? t('confirmCancelCompleted')
-                                  : t('confirmCancelReceipt');
-                                if (!confirm(msg)) return;
-                                setCancellingReceipt(true);
-                                try {
-                                  await stockReceiptService.cancel(receipt.id);
-                                  setReceipts((prev) =>
-                                    prev.map((r) =>
-                                      r.id === receipt.id ? { ...r, status: 'Cancelled' as const } : r,
-                                    ),
-                                  );
-                                  toast.success(t('stockReceiptCancelled', { ns: 'toast' }));
-                                } catch (err: any) {
-                                  toast.error(err.response?.data?.message ?? t('stockReceiptCancelFailed', { ns: 'toast' }));
-                                } finally {
-                                  setCancellingReceipt(false);
-                                }
-                              }}
-                              disabled={cancellingReceipt}
-                              className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
-                              title={t('cancel', { ns: 'common' })}
-                            >
-                              <FiX size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
+        <AdminDataTable
+          columns={receiptColumns}
+          data={receipts}
+          getRowId={(receipt) => receipt.id}
+          isLoading={receiptsLoading}
+          filters={{
+            fields: [
+              {
+                key: 'status',
+                label: t('status'),
+                type: 'select',
+                options: [
+                  { value: 'all', label: t('all', { ns: 'common' }) },
+                  { value: 'Pending', label: t('pending') },
+                  { value: 'Completed', label: t('completed') },
+                  { value: 'Cancelled', label: t('cancelled') },
+                ],
+              },
+            ],
+            values: { status: receiptStatusFilter },
+            onChange: (key, value) => {
+              if (key === 'status') {
+                setReceiptStatusFilter(value as ReceiptStatus | 'all');
+              }
+            },
+            onReset: () => setReceiptStatusFilter('all'),
+            isLoading: receiptsLoading,
+          }}
+          emptyState={{ title: t('noReceipts') }}
+        />
       )}
 
       {/* By-size inventory section */}
       {tab === 'bySize' && (
         <div className="mt-2">
-          <div className="flex items-center gap-3 mb-4">
-            <label className="text-sm font-medium text-gray-700 shrink-0">{t('inventoryProductLabel')}</label>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <label className="shrink-0 text-sm font-medium text-gray-700">
+              {t('inventoryProductLabel')}
+            </label>
             {sizeProducts.length === 0 ? (
               <p className="text-sm text-gray-400">{t('inventoryNoSizesMsg')}</p>
             ) : (
-              <select
-                value={selectedSizeProductId}
-                onChange={(e) => setSelectedSizeProductId(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 bg-white"
-              >
-                {sizeProducts.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
+              <AdminSelect
+                options={sizeProductOptions}
+                value={selectedSizeProductId || null}
+                onChange={(value) => setSelectedSizeProductId(value ?? '')}
+                className="w-full max-w-[20rem]"
+                searchable
+              />
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-            {sizeInventoryLoading ? (
-              <div className="p-8 text-center text-gray-400 text-sm">{t('inventoryLoadingSizes')}</div>
-            ) : productSizes.length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-sm">{t('inventorySelectProductMsg')}</div>
-            ) : (
-              <table className="w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b bg-gray-50">
-                    <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('inventorySizeCol')}</th>
-                    <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('inventoryStockCol')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {productSizes.map((sz) => {
-                    const qty = sizeInventory[sz.id] ?? 0;
-                    return (
-                      <tr key={sz.id} className="hover:bg-gray-50">
-                        <td className="px-5 py-3 font-medium text-gray-800">{sz.sizeLabel}</td>
-                        <td className="px-5 py-3 text-center">
-                          <span className="font-semibold text-gray-800">{qty}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <AdminDataTable
+            columns={sizeColumns}
+            data={productSizes}
+            getRowId={(size) => size.id}
+            isLoading={sizeInventoryLoading}
+            emptyState={{
+              title:
+                productSizes.length === 0
+                  ? t('inventorySelectProductMsg')
+                  : t('inventoryLoadingSizes'),
+            }}
+          />
         </div>
       )}
 
@@ -748,23 +923,20 @@ export default function InventoryManagementPage() {
       )}
 
       {/* Create / Edit Stock Receipt Modal */}
-      {createReceiptOpen && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl my-4">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-base font-semibold text-gray-800">
-                {editReceiptId ? t('inventoryReceiptEditTitle') : t('inventoryReceiptCreateTitle')}
-              </h3>
-              <button
-                onClick={() => { setCreateReceiptOpen(false); setEditReceiptId(null); }}
-                disabled={creatingReceipt}
-                className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors disabled:opacity-50"
-              >
-                <FiX size={16} />
-              </button>
-            </div>
-
-            <div className="px-6 py-4 space-y-4 max-h-[60vh] overflow-y-auto">
+      <AdminFormDrawer
+        open={createReceiptOpen}
+        onClose={() => { setCreateReceiptOpen(false); setEditReceiptId(null); }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submitReceipt();
+        }}
+        title={editReceiptId ? t('inventoryReceiptEditTitle') : t('inventoryReceiptCreateTitle')}
+        saving={creatingReceipt}
+        submitLabel={editReceiptId ? t('inventoryUpdateBtn') : t('inventoryCreateBtn')}
+        cancelLabel={t('inventoryCancelBtn')}
+        widthClass="max-w-2xl"
+      >
+            <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('inventoryReceiptDateLabel')}</label>
@@ -811,37 +983,55 @@ export default function InventoryManagementPage() {
                     <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden">
                       {/* Product selector row */}
                       <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-50 border-b border-gray-100">
-                        <select
+                        <ProductSelect
                           value={item.productId}
-                          onChange={async (e) => {
-                            const pid = e.target.value;
+                          placeholder={t('inventorySelectProductOption')}
+                          className={
+                            item.hasSizes ? 'min-w-0 flex-1' : 'min-w-0 flex-1'
+                          }
+                          onChange={async (value) => {
+                            const pid = value ?? '';
                             const prod = allProducts.find((p) => p.id === pid);
                             const hasSizes = prod?.hasSizes ?? false;
                             if (hasSizes && pid) {
                               try {
                                 const sizes = await sizeService.getProductSizes(pid);
-                                const activeSizes = sizes.filter(s => s.isActive && s.sizeId);
-                                setReceiptItems(items => items.map((it, i) =>
-                                  i === idx ? { ...it, productId: pid, productName: prod?.name ?? '', hasSizes: true, quantity: '', sizeEntries: activeSizes.map(toReceiptSizeEntry) } : it,
-                                ));
+                                const activeSizes = sizes.filter((s) => s.isActive && s.sizeId);
+                                setReceiptItems((items) =>
+                                  items.map((it, i) =>
+                                    i === idx
+                                      ? {
+                                          ...it,
+                                          productId: pid,
+                                          productName: prod?.name ?? '',
+                                          hasSizes: true,
+                                          quantity: '',
+                                          sizeEntries: activeSizes.map(toReceiptSizeEntry),
+                                        }
+                                      : it,
+                                  ),
+                                );
                               } catch {
                                 toast.error(tToast('sizeLoadFailed'));
                               }
                             } else {
-                              setReceiptItems(items => items.map((it, i) =>
-                                i === idx ? { ...it, productId: pid, productName: prod?.name ?? '', hasSizes: false, quantity: '', sizeEntries: [] } : it,
-                              ));
+                              setReceiptItems((items) =>
+                                items.map((it, i) =>
+                                  i === idx
+                                    ? {
+                                        ...it,
+                                        productId: pid,
+                                        productName: prod?.name ?? '',
+                                        hasSizes: false,
+                                        quantity: '',
+                                        sizeEntries: [],
+                                      }
+                                    : it,
+                                ),
+                              );
                             }
                           }}
-                          className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:ring-1 focus:ring-rose-400 focus:outline-none bg-white"
-                        >
-                          <option value="">{t('inventorySelectProductOption')}</option>
-                          {allProducts.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}{p.hasSizes ? t('inventoryProductWithSize') : ''}
-                            </option>
-                          ))}
-                        </select>
+                        />
 
                         {/* Quantity input — only for non-sized */}
                         {!item.hasSizes && (
@@ -912,77 +1102,7 @@ export default function InventoryManagementPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 px-6 py-4 bg-gray-50 border-t rounded-b-2xl">
-              <button
-                onClick={() => { setCreateReceiptOpen(false); setEditReceiptId(null); }}
-                disabled={creatingReceipt}
-                className="flex-1 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {t('inventoryCancelBtn')}
-              </button>
-              <button
-                onClick={async () => {
-                  // Validate: every item needs a product; non-sized needs qty; sized needs ≥1 size with qty
-                  const invalid = receiptItems.some(it => {
-                    if (!it.productId) return true;
-                    if (!it.hasSizes) return !it.quantity || parseInt(it.quantity, 10) <= 0;
-                    return !it.sizeEntries.some(se => se.quantity !== '' && parseInt(se.quantity, 10) > 0);
-                  });
-                  if (receiptItems.length === 0 || invalid) {
-                    toast.error(tToast('receiptFormRequired'));
-                    return;
-                  }
-                  setCreatingReceipt(true);
-                  try {
-                    // Flatten items to API shape
-                    const mappedItems: Array<{ productId: string; sizeId: string | null; quantity: number; notes?: string }> = [];
-                    for (const it of receiptItems) {
-                      if (!it.hasSizes) {
-                        mappedItems.push({ productId: it.productId, sizeId: null, quantity: parseInt(it.quantity, 10), notes: it.notes || undefined });
-                      } else {
-                        for (const se of it.sizeEntries) {
-                          if (se.quantity !== '' && parseInt(se.quantity, 10) > 0) {
-                            mappedItems.push({ productId: it.productId, sizeId: se.sizeId, quantity: parseInt(se.quantity, 10), notes: it.notes || undefined });
-                          }
-                        }
-                      }
-                    }
-                    if (editReceiptId) {
-                      const updated = await stockReceiptService.update(editReceiptId, {
-                        receiptDate,
-                        notes: receiptNotes || undefined,
-                        items: mappedItems,
-                      });
-                      setReceipts((prev) => prev.map((r) => r.id === editReceiptId ? { ...r, receiptDate: updated.receiptDate, notes: updated.notes } : r));
-                      toast.success(tToast('stockReceiptUpdated'));
-                    } else {
-                      const req: CreateStockReceiptRequest = {
-                        storeId: selectedStoreId,
-                        receiptDate,
-                        notes: receiptNotes || undefined,
-                        items: mappedItems,
-                      };
-                      const created = await stockReceiptService.create(req);
-                      setReceipts((prev) => [created, ...prev]);
-                      toast.success(tToast('stockReceiptCreated'));
-                    }
-                    setCreateReceiptOpen(false);
-                    setEditReceiptId(null);
-                  } catch (err: any) {
-                    toast.error(err.response?.data?.message ?? (editReceiptId ? tToast('stockReceiptUpdateFailed') : tToast('stockReceiptCreateFailed')));
-                  } finally {
-                    setCreatingReceipt(false);
-                  }
-                }}
-                disabled={creatingReceipt}
-                className="flex-1 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {creatingReceipt ? t('inventorySavingBtn') : editReceiptId ? t('inventoryUpdateBtn') : t('inventoryCreateBtn')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </AdminFormDrawer>
       {/* Size entry popup */}
       {sizePopupIdx !== null && receiptItems[sizePopupIdx]?.hasSizes && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4">
@@ -1047,6 +1167,8 @@ export default function InventoryManagementPage() {
           </div>
         </div>
       )}
-    </AdminLayout>
+
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import type { TFunction } from 'i18next';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -12,10 +13,15 @@ import {
   FiUsers,
   FiDollarSign,
   FiAlertTriangle,
+  FiDownload,
+  FiChevronDown,
+  FiFileText,
+  FiBarChart2,
+  FiTruck,
 } from 'react-icons/fi';
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -28,7 +34,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
-import AdminLayout from '../../components/AdminLayout';
+import { AdminPageLayout } from '../../components/admin/ui';
 import { productService } from '../../services/productService';
 import { orderService } from '../../services/orderService';
 import { storeService } from '../../services/storeService';
@@ -52,8 +58,6 @@ type PeriodDays = 7 | 30 | 90;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-// STATUS_LABELS thay thế bằng getStatusLabel function dùng i18next
-
 const STATUS_COLORS: Record<string, string> = {
   Pending: '#f59e0b',
   Confirmed: '#3b82f6',
@@ -62,8 +66,7 @@ const STATUS_COLORS: Record<string, string> = {
   Cancelled: '#ef4444',
 };
 
-// PERIOD_OPTIONS thay thế dùng translation keys
-const getPeriodOptions = (t: any) => [
+const getPeriodOptions = (t: TFunction) => [
   { label: t('period7d'), days: 7 as PeriodDays },
   { label: t('period30d'), days: 30 as PeriodDays },
   { label: t('period90d'), days: 90 as PeriodDays },
@@ -97,22 +100,28 @@ function formatXAxisDate(dateStr: string): string {
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
-// ─── Sub-components (inline per spec) ────────────────────────────────────────
+// ─── Sub-components ──────────────────────────────────────────────────────────
 
-function SkeletonCard() {
+const CARD_CLS =
+  'rounded-2xl border border-slate-100 bg-white shadow-sm transition-all duration-300 hover:shadow-md';
+
+function SkeletonCard({ className = '' }: { className?: string }) {
   return (
-    <div className="bg-white rounded-xl border shadow-sm p-5 animate-pulse">
-      <div className="h-4 bg-gray-200 rounded w-1/2 mb-3" />
-      <div className="h-7 bg-gray-200 rounded w-3/4" />
+    <div className={`${CARD_CLS} p-3.5 animate-pulse sm:p-5 ${className}`}>
+      <div className="mb-4 flex items-center justify-between">
+        <div className="h-3 w-1/2 rounded bg-slate-100" />
+        <div className="h-9 w-9 rounded-xl bg-slate-100 sm:h-12 sm:w-12" />
+      </div>
+      <div className="h-6 w-3/4 rounded bg-slate-100" />
     </div>
   );
 }
 
 function SkeletonChart({ height = 280 }: { height?: number }) {
   return (
-    <div className="bg-white rounded-xl border shadow-sm p-5 animate-pulse">
-      <div className="h-4 bg-gray-200 rounded w-1/3 mb-4" />
-      <div className="bg-gray-100 rounded" style={{ height }} />
+    <div className={`${CARD_CLS} p-5 animate-pulse`}>
+      <div className="mb-4 h-4 w-1/3 rounded bg-slate-100" />
+      <div className="rounded-xl bg-slate-100" style={{ height }} />
     </div>
   );
 }
@@ -123,40 +132,92 @@ interface KpiCardProps {
   icon: React.ElementType;
   iconCls: string;
   growth?: number;
+  hint?: string;
+  featured?: boolean;
+  className?: string;
 }
 
-interface KpiCardComponentProps extends Omit<KpiCardProps, 'label'> {
-  label: string;
-}
-
-function KpiCard({ label, value, icon: Icon, iconCls, growth }: KpiCardComponentProps) {
-  const { t } = useTranslation('admin');
+function KpiCard({
+  label,
+  value,
+  icon: Icon,
+  iconCls,
+  growth,
+  hint,
+  featured = false,
+  className = '',
+}: KpiCardProps) {
   const isPositive = growth !== undefined && growth >= 0;
+
   return (
-    <div className="bg-white rounded-xl border shadow-sm p-5 flex items-start gap-4">
-      <div className={`p-3 rounded-xl border shrink-0 ${iconCls}`}>
-        <Icon size={22} />
+    <div
+      className={`group relative overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-300 active:scale-[0.99] sm:p-5 md:hover:-translate-y-0.5 md:hover:shadow-md ${
+        featured
+          ? 'border-transparent bg-gradient-to-br from-rose-500 via-rose-500 to-rose-600 text-white shadow-rose-500/15'
+          : 'border-slate-100 bg-white'
+      } ${className}`}
+    >
+      {featured && (
+        <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10 blur-2xl" />
+      )}
+
+      <div className="relative flex items-start justify-between gap-2">
+        <p
+          className={`text-xs font-medium ${
+            featured ? 'text-rose-50/90' : 'text-slate-500'
+          }`}
+        >
+          {label}
+        </p>
+        <div
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${
+            featured ? 'bg-white/20 text-white' : iconCls
+          }`}
+        >
+          <Icon className="h-[18px] w-[18px] sm:h-[22px] sm:w-[22px]" />
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="text-2xl font-bold text-gray-800 truncate">{value}</p>
-        <p className="text-sm text-gray-500">{label}</p>
-        {growth !== undefined && (
-          <p
-            className={`text-xs font-medium mt-1 flex items-center gap-1 ${
-              isPositive ? 'text-emerald-600' : 'text-red-500'
-            }`}
-          >
-            {isPositive ? <FiTrendingUp size={12} /> : <FiTrendingDown size={12} />}
-            {isPositive ? '+' : ''}
-            {growth.toFixed(1)}% {t('growthVsPrev')}
-          </p>
-        )}
+
+      <div className="relative mt-1.5 sm:mt-2">
+        <p
+          className={`text-xl font-bold tracking-tight tabular-nums sm:text-2xl ${
+            featured ? 'text-white' : 'text-slate-800'
+          }`}
+        >
+          {value}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {hint && (
+            <span
+              className={`text-[11px] ${
+                featured ? 'text-rose-50/80' : 'text-slate-400'
+              }`}
+            >
+              {hint}
+            </span>
+          )}
+          {growth !== undefined && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:text-[11px] ${
+                featured
+                  ? 'bg-white/20 text-white'
+                  : isPositive
+                    ? 'bg-emerald-50 text-emerald-600'
+                    : 'bg-rose-50 text-rose-600'
+              }`}
+            >
+              {isPositive ? <FiTrendingUp size={11} /> : <FiTrendingDown size={11} />}
+              {isPositive ? '+' : ''}
+              {growth.toFixed(1)}%
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-// ─── Custom Tooltip for LineChart ─────────────────────────────────────────────
+// ─── Custom Tooltip ──────────────────────────────────────────────────────────
 
 function RevenueTooltip({
   active,
@@ -170,11 +231,88 @@ function RevenueTooltip({
   const { t } = useTranslation('admin');
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white border rounded-lg shadow-md px-3 py-2 text-sm">
-      <p className="text-gray-500 mb-1">{label}</p>
-      <p className="font-semibold text-rose-600">{formatVnd(payload[0].value)}</p>
+    <div className="rounded-2xl border border-slate-100 bg-white/95 px-4 py-3 text-sm shadow-xl backdrop-blur">
+      <p className="mb-1 text-xs font-medium text-slate-400">{label}</p>
+      <p className="font-semibold tabular-nums text-rose-600">
+        {formatVnd(payload[0].value)}
+      </p>
       {payload[1] && (
-        <p className="text-gray-600">{t('orderCount', { count: payload[1].value })}</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          {t('orderCount', { count: payload[1].value })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ExportMenu({
+  exporting,
+  onExportCsv,
+  onExportPdf,
+  compact = false,
+}: {
+  exporting: 'csv' | 'pdf' | null;
+  onExportCsv: () => void;
+  onExportPdf: () => void;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation('admin');
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [open]);
+
+  return (
+    <div className="relative shrink-0" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        disabled={exporting !== null}
+        className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-600 shadow-sm transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+          compact ? 'px-3 text-[11px]' : 'px-4 text-sm'
+        }`}
+      >
+        <FiDownload size={14} aria-hidden />
+        <span className="whitespace-nowrap">{t('exportReport')}</span>
+        <FiChevronDown size={13} aria-hidden className="hidden sm:block" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-12 z-50 w-48 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onExportCsv();
+            }}
+            disabled={exporting !== null}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+          >
+            <FiFileText size={15} aria-hidden />
+            {exporting === 'csv' ? t('exportingCsv') : t('exportCsv')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onExportPdf();
+            }}
+            disabled={exporting !== null}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+          >
+            <FiFileText size={15} aria-hidden />
+            {exporting === 'pdf' ? t('exportingPdf') : t('exportPdf')}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -198,7 +336,7 @@ export default function AdminDashboardPage() {
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
   // Static stats (products / total orders / pending)
-  useEffect(() => {
+  const loadStats = useCallback(() => {
     Promise.all([
       productService.getProducts({ page: 1, pageSize: 1 }),
       orderService.getAllOrders({ page: 1, pageSize: 1 }),
@@ -226,6 +364,10 @@ export default function AdminDashboardPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
   // Analytics fetch — re-runs whenever period changes
   const fetchAnalytics = useCallback(async (days: PeriodDays) => {
     setAnalyticsLoading(true);
@@ -251,6 +393,11 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     fetchAnalytics(period);
   }, [period, fetchAnalytics]);
+
+  const handleRefresh = useCallback(() => {
+    loadStats();
+    void fetchAnalytics(period);
+  }, [fetchAnalytics, loadStats, period]);
 
   const handleExportCsv = async () => {
     setExporting('csv');
@@ -282,347 +429,403 @@ export default function AdminDashboardPage() {
 
   const getStatusLabel = (status: string) => t(`status_${status}`, { ns: 'order' });
 
-  const statCards = [
-    {
-      label: t('statFood'),
-      value: stats?.totalProducts,
-      icon: FiPackage,
-      to: '/admin/products',
-      iconCls: 'bg-rose-50 text-rose-600 border-rose-100',
-    },
-    {
-      label: t('statOrders'),
-      value: stats?.totalOrders,
-      icon: FiShoppingBag,
-      to: '/admin/orders',
-      iconCls: 'bg-purple-50 text-purple-600 border-purple-100',
-    },
-    {
-      label: t('statPending'),
-      value: stats?.pendingOrders,
-      icon: FiClock,
-      to: '/admin/orders',
-      iconCls: 'bg-yellow-50 text-yellow-600 border-yellow-100',
-    },
-  ];
-
   const pieData = orderStatus.map((s) => ({
     name: getStatusLabel(s.status),
     value: s.count,
     color: STATUS_COLORS[s.status] ?? '#94a3b8',
   }));
 
+  const hasRevenueData = revenueData.some((item) => item.revenue > 0);
+  const shippedOrders = orderStatus
+    .filter((s) => ['Shipped', 'Shipping', 'OutForDelivery'].includes(s.status))
+    .reduce((sum, item) => sum + item.count, 0);
+
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12
+      ? t('dashboardGreetingMorning')
+      : hour < 18
+        ? t('dashboardGreetingAfternoon')
+        : t('dashboardGreetingEvening');
+
+  const attentionItems = [
+    {
+      to: '/admin/orders',
+      label: t('statPending'),
+      value: stats?.pendingOrders ?? 0,
+      icon: FiClock,
+      iconCls: 'bg-amber-50 text-amber-600',
+      badgeCls: 'bg-amber-50 text-amber-700',
+    },
+    {
+      to: '/admin/orders',
+      label: t('statOrders'),
+      value: shippedOrders,
+      icon: FiTruck,
+      iconCls: 'bg-sky-50 text-sky-600',
+      badgeCls: 'bg-sky-50 text-sky-700',
+    },
+    {
+      to: '/admin/inventory',
+      label: t('statLowStock'),
+      value: lowStockCount ?? 0,
+      icon: FiAlertTriangle,
+      iconCls: 'bg-rose-50 text-rose-600',
+      badgeCls: 'bg-rose-50 text-rose-600',
+    },
+    {
+      to: '/admin/products',
+      label: t('statFood'),
+      value: stats?.totalProducts ?? 0,
+      icon: FiPackage,
+      iconCls: 'bg-violet-50 text-violet-600',
+      badgeCls: 'bg-violet-50 text-violet-700',
+    },
+  ];
+
   // ── Render ──────────────────────────────────────────────────────────────────
 
+  const periodControl = (fullWidth = false) => (
+    <div
+      className={`inline-flex items-center rounded-2xl bg-slate-100 p-1 ${
+        fullWidth ? 'w-full' : ''
+      }`}
+    >
+      {getPeriodOptions(t).map(({ label, days }) => (
+        <button
+          key={days}
+          type="button"
+          onClick={() => setPeriod(days)}
+          className={`h-10 flex-1 rounded-xl px-2.5 text-[11px] font-semibold transition-all sm:h-9 sm:flex-none sm:px-3 sm:text-xs ${
+            period === days
+              ? 'bg-white text-rose-600 shadow-sm'
+              : 'text-slate-500 hover:text-rose-600'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <AdminLayout title={t('overview')}>
-
-      {/* ── Static stat cards ──────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
-        {statCards.map((card) => (
-          <Link
-            key={card.label}
-            to={card.to}
-            className="bg-white rounded-xl border shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow"
-          >
-            <div className={`p-3 rounded-xl border ${card.iconCls}`}>
-              <card.icon size={22} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-800">
-                {card.value != null ? card.value : '—'}
-              </p>
-              <p className="text-sm text-gray-500">{card.label}</p>
-            </div>
-          </Link>
-        ))}
-
-        {/* Low Stock Alert widget */}
-        <Link
-          to="/admin/inventory"
-          className="bg-white rounded-xl border shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow"
-        >
-          <div className={`p-3 rounded-xl border ${lowStockCount && lowStockCount > 0 ? 'bg-red-50 text-red-600 border-red-100' : 'bg-gray-50 text-gray-400 border-gray-100'}`}>
-            <FiAlertTriangle size={22} />
-          </div>
-          <div>
-            <p className={`text-2xl font-bold ${lowStockCount && lowStockCount > 0 ? 'text-red-600' : 'text-gray-800'}`}>
-              {lowStockCount != null ? lowStockCount : '—'}
-            </p>
-            <p className="text-sm text-gray-500">{t('statLowStock')}</p>
-          </div>
-        </Link>
-      </div>
-
-      {/* ── Period selector + Export buttons ────────────────────────────────── */}
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
-        <span className="text-sm text-gray-500 mr-1">{t('periodLabel')}</span>
-        {getPeriodOptions(t).map(({ label, days }) => (
-          <button
-            key={days}
-            onClick={() => setPeriod(days)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
-              period === days
-                ? 'bg-rose-600 text-white border-rose-600'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-rose-400 hover:text-rose-600'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-        <div className="flex-1" />
-        <button
-          onClick={handleExportCsv}
-          disabled={exporting !== null}
-          className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          {exporting === 'csv' ? t('exportingCsv') : t('exportCsv')}
-        </button>
-        <button
-          onClick={handleExportPdf}
-          disabled={exporting !== null}
-          className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border bg-white text-gray-600 border-gray-200 hover:border-red-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          {exporting === 'pdf' ? t('exportingPdf') : t('exportPdf')}
-        </button>
-      </div>
-
-      {/* ── KPI cards ─────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        {analyticsLoading ? (
-          Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
-        ) : (
-          <>
-            <KpiCard
-              label={t('kpiRevenue')}
-              value={summary ? formatVnd(summary.totalRevenue) : '—'}
-              icon={FiDollarSign}
-              iconCls="bg-emerald-50 text-emerald-600 border-emerald-100"
-              growth={summary?.revenueGrowthPercent}
-            />
-            <KpiCard
-              label={t('kpiOrderCount')}
-              value={summary ? String(summary.totalOrders) : '—'}
-              icon={FiShoppingBag}
-              iconCls="bg-rose-50 text-rose-600 border-rose-100"
-            />
-            <KpiCard
-              label={t('kpiNewCustomers')}
-              value={summary ? String(summary.newCustomers) : '—'}
-              icon={FiUsers}
-              iconCls="bg-violet-50 text-violet-600 border-violet-100"
-            />
-            <KpiCard
-              label={t('kpiAvgOrder')}
-              value={summary ? formatVnd(summary.averageOrderValue) : '—'}
-              icon={FiTrendingUp}
-              iconCls="bg-orange-50 text-orange-600 border-orange-100"
-            />
-          </>
-        )}
-      </div>
-
-      {/* ── Revenue line chart ─────────────────────────────────────────────── */}
-      {analyticsLoading ? (
-        <SkeletonChart height={280} />
-      ) : (
-        <div className="bg-white rounded-xl border shadow-sm p-5 mb-6">
-          <h2 className="text-sm font-semibold text-gray-700 mb-4">{t('chartRevByDay')}</h2>
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={revenueData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis
-                dataKey="date"
-                tickFormatter={formatXAxisDate}
-                tick={{ fontSize: 11, fill: '#9ca3af' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tickFormatter={formatVndShort}
-                tick={{ fontSize: 11, fill: '#9ca3af' }}
-                axisLine={false}
-                tickLine={false}
-                width={52}
-              />
-              <Tooltip content={<RevenueTooltip />} />
-              <Line
-                type="monotone"
-                dataKey="revenue"
-                stroke="#e11d48"
-                strokeWidth={2}
-                dot={false}
-                activeDot={{ r: 4, fill: '#e11d48' }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+    <AdminPageLayout
+      title={t('overview')}
+      subtitle={greeting}
+      onRefresh={handleRefresh}
+      actions={
+        <>
+          {periodControl(false)}
+          <ExportMenu
+            exporting={exporting}
+            onExportCsv={() => void handleExportCsv()}
+            onExportPdf={() => void handleExportPdf()}
+          />
+        </>
+      }
+      mobileActions={
+        <div className="flex w-full items-center gap-2">
+          {periodControl(true)}
+          <ExportMenu
+            compact
+            exporting={exporting}
+            onExportCsv={() => void handleExportCsv()}
+            onExportPdf={() => void handleExportPdf()}
+          />
         </div>
-      )}
+      }
+    >
+      <div className="soft-reveal space-y-5 sm:space-y-6">
+        {/* ── Tier 2: KPI kinh doanh theo kỳ ───────────────────────────────── */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+          {analyticsLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonCard
+                key={i}
+                className={
+                  i === 0 || i === 3 ? 'col-span-2 lg:col-span-1' : ''
+                }
+              />
+            ))
+          ) : (
+            <>
+              <KpiCard
+                featured
+                className="col-span-2 lg:col-span-1"
+                label={t('kpiRevenue')}
+                value={formatVnd(summary?.totalRevenue ?? 0)}
+                icon={FiDollarSign}
+                iconCls="bg-white/20 text-white"
+                growth={summary?.revenueGrowthPercent}
+                hint={t('kpiInPeriod', { days: period })}
+              />
+              <KpiCard
+                label={t('kpiOrderCount')}
+                value={String(summary?.totalOrders ?? 0)}
+                icon={FiShoppingBag}
+                iconCls="bg-rose-50 text-rose-600"
+                hint={t('kpiInPeriod', { days: period })}
+              />
+              <KpiCard
+                label={t('kpiAvgOrder')}
+                value={formatVnd(summary?.averageOrderValue ?? 0)}
+                icon={FiTrendingUp}
+                iconCls="bg-orange-50 text-orange-600"
+                hint={t('kpiInPeriod', { days: period })}
+              />
+              <KpiCard
+                className="col-span-2 lg:col-span-1"
+                label={t('kpiNewCustomers')}
+                value={String(summary?.newCustomers ?? 0)}
+                icon={FiUsers}
+                iconCls="bg-violet-50 text-violet-600"
+                hint={t('kpiInPeriod', { days: period })}
+              />
+            </>
+          )}
+        </div>
 
-      {/* ── Bottom row: top products + order status ────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* ── Tier 3: Biểu đồ doanh thu + Vận hành tức thời ─────────────────── */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Chart 8/12 */}
+          <div className={`${CARD_CLS} order-2 p-4 sm:p-6 lg:order-1 lg:col-span-8`}>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-800">
+                  {t('chartRevByDay')}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {t('kpiInPeriod', { days: period })}
+                </p>
+              </div>
+            </div>
 
-        {/* Top 5 products horizontal bar chart */}
-        {analyticsLoading ? (
-          <SkeletonChart height={260} />
-        ) : (
-          <div className="bg-white rounded-xl border shadow-sm p-5">
-            <h2 className="text-sm font-semibold text-gray-700 mb-4">{t('chartTop5')}</h2>
-            {topProducts.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-16">{t('noData', { ns: 'common' })}</p>
-            ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart
-                  layout="vertical"
-                  data={topProducts}
-                  margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
+            {analyticsLoading ? (
+              <div className="h-[280px] animate-pulse rounded-xl bg-slate-100" />
+            ) : hasRevenueData ? (
+              <ResponsiveContainer width="100%" height={280}>
+                <AreaChart
+                  data={revenueData}
+                  margin={{ top: 4, right: 16, left: 0, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" horizontal={false} />
+                  <defs>
+                    <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#fb7185" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#fb7185" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#f1f5f9"
+                    vertical={false}
+                  />
                   <XAxis
-                    type="number"
-                    tick={{ fontSize: 11, fill: '#9ca3af' }}
+                    dataKey="date"
+                    tickFormatter={formatXAxisDate}
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    type="category"
-                    dataKey="productName"
-                    width={130}
-                    tick={{ fontSize: 11, fill: '#374151' }}
+                    tickFormatter={formatVndShort}
+                    tick={{ fontSize: 11, fill: '#94a3b8' }}
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(v: string) =>
-                      v.length > 18 ? v.slice(0, 17) + '…' : v
-                    }
+                    width={52}
                   />
-                  <Tooltip contentStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="totalQuantity" fill="#9a0718" radius={[0, 4, 4, 0]} />
-                </BarChart>
+                  <Tooltip
+                    content={<RevenueTooltip />}
+                    cursor={{ stroke: '#fecdd3', strokeWidth: 1 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#e11d48"
+                    strokeWidth={2.5}
+                    fill="url(#revenueFill)"
+                    activeDot={{ r: 5, fill: '#e11d48', stroke: '#fff', strokeWidth: 2 }}
+                  />
+                </AreaChart>
               </ResponsiveContainer>
-            )}
-          </div>
-        )}
-
-        {/* Order status donut chart */}
-        {analyticsLoading ? (
-          <SkeletonChart height={260} />
-        ) : (
-          <div className="bg-white rounded-xl border shadow-sm p-5">
-            <h2 className="text-sm font-semibold text-gray-700 mb-4">{t('chartOrderStatus')}</h2>
-            {pieData.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-16">{t('noData', { ns: 'common' })}</p>
             ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="45%"
-                    innerRadius={65}
-                    outerRadius={100}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={{ fontSize: 12 }} />
-                  <Legend
-                    iconType="circle"
-                    iconSize={8}
-                    wrapperStyle={{ fontSize: 11 }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+              <div className="flex h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-slate-300 shadow-sm">
+                  <FiBarChart2 size={28} />
+                </div>
+                <p className="mt-4 text-sm font-semibold text-slate-600">
+                  {t('revenueEmptyTitle')}
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-slate-400">
+                  {t('revenueEmptyHint')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPeriod(90)}
+                  className="mt-4 inline-flex h-9 items-center rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-rose-700"
+                >
+                  {t('revenueEmptyCta')}
+                </button>
+              </div>
             )}
           </div>
-        )}
+
+          {/* Attention panel 4/12 */}
+          <div className={`${CARD_CLS} order-1 p-4 sm:p-6 lg:order-2 lg:col-span-4`}>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <h2 className="text-base font-semibold text-slate-800">
+                {t('attentionPanelTitle')}
+              </h2>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <FiAlertTriangle size={16} />
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {attentionItems.map((item) => (
+                <Link
+                  key={`${item.to}-${item.label}`}
+                  to={item.to}
+                  className="group flex min-h-[56px] items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/60 p-3 transition-all hover:border-rose-100 hover:bg-white hover:shadow-sm active:scale-[0.99]"
+                >
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.iconCls}`}
+                  >
+                    <item.icon size={18} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-sm font-bold tabular-nums ${item.badgeCls}`}
+                  >
+                    {item.value}
+                  </span>
+                  <FiArrowRight
+                    size={14}
+                    className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-rose-500"
+                  />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ── Bottom insights ──────────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {analyticsLoading ? (
+            <SkeletonChart height={260} />
+          ) : (
+            <div className={`${CARD_CLS} p-4 sm:p-6`}>
+              <h2 className="mb-4 text-base font-semibold text-slate-800">
+                {t('chartTop5')}
+              </h2>
+              {topProducts.length === 0 ? (
+                <p className="py-16 text-center text-sm text-slate-400">
+                  {t('noData', { ns: 'common' })}
+                </p>
+              ) : (
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart
+                    layout="vertical"
+                    data={topProducts}
+                    margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="#f1f5f9"
+                      horizontal={false}
+                    />
+                    <XAxis
+                      type="number"
+                      tick={{ fontSize: 11, fill: '#94a3b8' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="productName"
+                      width={130}
+                      tick={{ fontSize: 11, fill: '#475569' }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v: string) =>
+                        v.length > 18 ? v.slice(0, 17) + '…' : v
+                      }
+                    />
+                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12, borderColor: '#f1f5f9' }} />
+                    <Bar dataKey="totalQuantity" fill="#e11d48" radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
+
+          {analyticsLoading ? (
+            <SkeletonChart height={260} />
+          ) : (
+            <div className={`${CARD_CLS} p-4 sm:p-6`}>
+              <h2 className="mb-4 text-base font-semibold text-slate-800">
+                {t('chartOrderStatus')}
+              </h2>
+              {pieData.length === 0 ? (
+                <p className="py-16 text-center text-sm text-slate-400">
+                  {t('noData', { ns: 'common' })}
+                </p>
+              ) : (
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={65}
+                      outerRadius={100}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {pieData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12, borderColor: '#f1f5f9' }} />
+                    <Legend
+                      iconType="circle"
+                      iconSize={8}
+                      wrapperStyle={{ fontSize: 11 }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* ── Quick nav ────────────────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[
+            { to: '/admin/products', title: t('manageFood'), desc: t('dashboardTaskManageFood') },
+            { to: '/admin/orders', title: t('manageDeliveries'), desc: t('dashboardTaskManageOrders') },
+            { to: '/admin/stores', title: t('manageBranches'), desc: t('dashboardTaskManageBranches') },
+            { to: '/admin/flash-sales', title: t('navFlashSales'), desc: t('dashboardTaskManageFlashSales') },
+            { to: '/admin/promotional-prices', title: t('navPromoPrice'), desc: t('dashboardTaskManagePromoPrice') },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="group rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition-all duration-300 active:scale-[0.99] hover:border-rose-100 hover:shadow-md sm:p-5 md:hover:-translate-y-0.5"
+            >
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <h3 className="font-semibold text-slate-800">{item.title}</h3>
+                <FiArrowRight
+                  size={16}
+                  className="text-slate-300 transition-colors group-hover:translate-x-0.5 group-hover:text-rose-600"
+                />
+              </div>
+              <p className="text-sm text-slate-500">{item.desc}</p>
+            </Link>
+          ))}
+        </div>
       </div>
-
-      {/* ── Quick nav cards ────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Link
-          to="/admin/products"
-          className="group bg-white rounded-xl border shadow-sm p-5 hover:shadow-md transition-shadow"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-gray-800">{t('manageFood')}</h3>
-            <FiArrowRight
-              size={16}
-              className="text-gray-400 group-hover:text-rose-600 transition-colors"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
-            {t('dashboardTaskManageFood')}
-          </p>
-        </Link>
-
-        <Link
-          to="/admin/orders"
-          className="group bg-white rounded-xl border shadow-sm p-5 hover:shadow-md transition-shadow"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-gray-800">{t('manageDeliveries')}</h3>
-            <FiArrowRight
-              size={16}
-              className="text-gray-400 group-hover:text-rose-600 transition-colors"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
-            {t('dashboardTaskManageOrders')}
-          </p>
-        </Link>
-
-        <Link
-          to="/admin/stores"
-          className="group bg-white rounded-xl border shadow-sm p-5 hover:shadow-md transition-shadow"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-gray-800">{t('manageBranches')}</h3>
-            <FiArrowRight
-              size={16}
-              className="text-gray-400 group-hover:text-rose-600 transition-colors"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
-            {t('dashboardTaskManageBranches')}
-          </p>
-        </Link>
-
-        <Link
-          to="/admin/flash-sales"
-          className="group bg-white rounded-xl border shadow-sm p-5 hover:shadow-md transition-shadow"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-gray-800">{t('navFlashSales')}</h3>
-            <FiArrowRight
-              size={16}
-              className="text-gray-400 group-hover:text-rose-600 transition-colors"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
-            {t('dashboardTaskManageFlashSales')}
-          </p>
-        </Link>
-
-        <Link
-          to="/admin/promotional-prices"
-          className="group bg-white rounded-xl border shadow-sm p-5 hover:shadow-md transition-shadow"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-gray-800">{t('navPromoPrice')}</h3>
-            <FiArrowRight
-              size={16}
-              className="text-gray-400 group-hover:text-rose-600 transition-colors"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
-            {t('dashboardTaskManagePromoPrice')}
-          </p>
-        </Link>
-      </div>
-
-    </AdminLayout>
+    </AdminPageLayout>
   );
 }

@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { FiX } from 'react-icons/fi';
-import returnRequestService from '../../services/returnRequestService';
-import Pagination from '../../components/common/Pagination';
-import type { ReturnRequestDto } from '../../types/returnRequest';
-import { ReturnStatus } from '../../types/returnRequest';
 import {
-  RETURN_REASON_LABELS,
-  RETURN_STATUS_LABELS,
-  RETURN_STATUS_COLORS,
-} from '../../types/returnRequest';
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
+import returnRequestService from '../../services/returnRequestService';
+import type { ReturnRequestDto } from '../../types/returnRequest';
+import { ReturnReason, ReturnStatus, RETURN_STATUS_COLORS } from '../../types/returnRequest';
 import { formatPrice, formatDateTime } from '../../utils/formatters';
 import { getApiError } from '../../utils/errorHandler';
-import AdminLayout from '../../components/AdminLayout';
 
 type FilterStatus = 'all' | ReturnStatus;
 
@@ -24,9 +25,19 @@ interface ActionModalState {
 
 const PAGE_SIZE = 20;
 
+const REASON_KEYS: Record<ReturnReason, string> = {
+  [ReturnReason.Defective]: 'returnReasonDefective',
+  [ReturnReason.NotAsDescribed]: 'returnReasonNotAsDescribed',
+  [ReturnReason.WrongSize]: 'returnReasonWrongSize',
+  [ReturnReason.ChangedMind]: 'returnReasonChangedMind',
+  [ReturnReason.DeliveryFailed]: 'returnReasonDeliveryFailed',
+};
+
 export default function AdminReturnRequestsPage() {
   const { t } = useTranslation(['admin', 'common', 'order', 'toast']);
   const [returnRequests, setReturnRequests] = useState<ReturnRequestDto[]>([]);
+  const [allReturnRequests, setAllReturnRequests] = useState<ReturnRequestDto[]>([]);
+  const [, setColumnFilterActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterStatus>('all');
   const [page, setPage] = useState(1);
@@ -40,6 +51,7 @@ export default function AdminReturnRequestsPage() {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, page]);
 
   const loadData = async () => {
@@ -47,6 +59,7 @@ export default function AdminReturnRequestsPage() {
     try {
       const statusParam = filter === 'all' ? undefined : (filter as ReturnStatus);
       const data = await returnRequestService.getAll(statusParam);
+      setAllReturnRequests(data);
       setTotalPages(Math.max(1, Math.ceil(data.length / PAGE_SIZE)));
       setReturnRequests(data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
     } catch (err) {
@@ -117,161 +130,205 @@ export default function AdminReturnRequestsPage() {
     }
   };
 
-  if (loading && returnRequests.length === 0) {
-    return (
-      <AdminLayout title={t('manageReturns')}>
-        <div className="p-8 text-center text-gray-400">{t('common:loading')}</div>
-      </AdminLayout>
-    );
-  }
+  const handleSubmitAction = (event: FormEvent) => {
+    event.preventDefault();
+    if (actionModal.type === 'approve') void handleApprove();
+    else if (actionModal.type === 'reject') void handleReject();
+  };
+
+  const statusLabel = (status: ReturnStatus) => t(`order:returnStatus_${status}`);
+
+  const columns: AdminTableColumn<ReturnRequestDto>[] = [
+    {
+      key: 'order',
+      header: t('returnOrderCol'),
+      filterType: 'text',
+      filterValue: (request) => request.orderNumber || request.orderId,
+      render: (request) => (
+        <span className="text-sm font-medium">
+          {request.orderNumber || request.orderId.slice(0, 8).toUpperCase()}
+        </span>
+      ),
+    },
+    {
+      key: 'email',
+      header: t('email'),
+      filterType: 'text',
+      filterValue: (request) => request.userEmail ?? '',
+      render: (request) => <span className="text-sm">{request.userEmail || '-'}</span>,
+    },
+    {
+      key: 'reason',
+      header: t('returnReasonCol'),
+      filterType: 'select',
+      filterOptions: [
+        { value: ReturnReason.Defective, label: t(REASON_KEYS[ReturnReason.Defective]) },
+        { value: ReturnReason.NotAsDescribed, label: t(REASON_KEYS[ReturnReason.NotAsDescribed]) },
+        { value: ReturnReason.WrongSize, label: t(REASON_KEYS[ReturnReason.WrongSize]) },
+        { value: ReturnReason.ChangedMind, label: t(REASON_KEYS[ReturnReason.ChangedMind]) },
+        { value: ReturnReason.DeliveryFailed, label: t(REASON_KEYS[ReturnReason.DeliveryFailed]) },
+      ],
+      filterValue: (request) => request.reason,
+      render: (request) => (
+        <span className="text-sm">{t(REASON_KEYS[request.reason] ?? 'returnReasonCol')}</span>
+      ),
+    },
+    {
+      key: 'refund',
+      header: t('returnRefundCol'),
+      align: 'right',
+      headerClassName: 'text-right',
+      filterType: 'number',
+      filterValue: (request) => request.refundAmount,
+      render: (request) => (
+        <span className="text-sm font-medium text-rose-600">
+          {formatPrice(request.refundAmount)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      filterType: 'select',
+      filterOptions: [
+        { value: ReturnStatus.Pending, label: statusLabel(ReturnStatus.Pending) },
+        { value: ReturnStatus.Approved, label: statusLabel(ReturnStatus.Approved) },
+        { value: ReturnStatus.Rejected, label: statusLabel(ReturnStatus.Rejected) },
+      ],
+      filterValue: (request) => request.status,
+      render: (request) => (
+        <span
+          className={`rounded-full px-2 py-1 text-xs font-medium ${
+            RETURN_STATUS_COLORS[request.status]
+          }`}
+        >
+          {statusLabel(request.status)}
+        </span>
+      ),
+    },
+    {
+      key: 'createdAt',
+      header: t('createdAt'),
+      filterType: 'date',
+      filterValue: (request) => request.createdAt.slice(0, 10),
+      render: (request) => (
+        <span className="text-sm text-gray-500">{formatDateTime(request.createdAt)}</span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (request) => {
+        if (request.status === ReturnStatus.Pending) {
+          return (
+            <AdminRowActions
+              actions={[
+                {
+                  label: t('approve'),
+                  onClick: () => openApproveModal(request.id),
+                  variant: 'edit',
+                },
+                {
+                  label: t('reject'),
+                  onClick: () => openRejectModal(request.id),
+                  variant: 'delete',
+                },
+              ]}
+            />
+          );
+        }
+        if (request.adminNote) {
+          return (
+            <AdminRowActions
+              actions={[
+                {
+                  label: t('viewNote'),
+                  onClick: () => {
+                    setAdminNote(request.adminNote || '');
+                    setActionModal({ type: 'view', returnRequestId: request.id });
+                  },
+                  variant: 'view',
+                },
+              ]}
+            />
+          );
+        }
+        return <span className="text-xs text-gray-400">-</span>;
+      },
+    },
+  ];
 
   return (
-    <AdminLayout title={t('manageReturns')}>
-      <div className="p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold">{t('manageReturns')}</h1>
-        </div>
-
-        <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            {t('filterByStatus')}
-          </label>
-          <select
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value as FilterStatus);
+    <AdminPageLayout title={t('manageReturns')}>
+      <AdminDataTable
+        columns={columns}
+        data={returnRequests}
+        allData={allReturnRequests}
+        onColumnFilterActiveChange={setColumnFilterActive}
+        getRowId={(request) => request.id}
+        isLoading={loading}
+        filters={{
+          fields: [
+            {
+              key: 'status',
+              label: t('filterByStatus'),
+              type: 'select',
+              options: [
+                { value: 'all', label: t('common:all') },
+                { value: ReturnStatus.Pending, label: statusLabel(ReturnStatus.Pending) },
+                { value: ReturnStatus.Approved, label: statusLabel(ReturnStatus.Approved) },
+                { value: ReturnStatus.Rejected, label: statusLabel(ReturnStatus.Rejected) },
+              ],
+            },
+          ],
+          values: { status: filter },
+          onChange: (key, value) => {
+            if (key === 'status') {
+              setFilter(value as FilterStatus);
               setPage(1);
-            }}
-            className="border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">{t('common:all')}</option>
-            <option value={ReturnStatus.Pending}>{t('order:returnStatus_Pending')}</option>
-            <option value={ReturnStatus.Approved}>{t('order:returnStatus_Approved')}</option>
-            <option value={ReturnStatus.Rejected}>{t('order:returnStatus_Rejected')}</option>
-          </select>
-        </div>
-
-        {returnRequests.length === 0 ? (
-          <div className="bg-white rounded-lg p-8 text-center text-gray-500">
-            <p>{t('noReturnRequests')}</p>
-          </div>
-        ) : (
-          <div className="bg-white rounded-lg overflow-hidden border">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50 border-b">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('returnOrderCol')}
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      Email
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('returnReasonCol')}
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('returnRefundCol')}
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('status')}
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('createdAt')}
-                    </th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                      {t('actions')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {returnRequests.map((request) => (
-                    <tr key={request.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 text-sm font-medium">
-                        {request.orderNumber || request.orderId.slice(0, 8).toUpperCase()}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        {request.userEmail || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        {RETURN_REASON_LABELS[request.reason]}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-medium text-rose-600">
-                        {formatPrice(request.refundAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            RETURN_STATUS_COLORS[request.status]
-                          }`}
-                        >
-                          {RETURN_STATUS_LABELS[request.status]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-500">
-                        {formatDateTime(request.createdAt)}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        {request.status === ReturnStatus.Pending ? (
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => openApproveModal(request.id)}
-                              className="px-3 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200 text-xs font-medium"
-                            >
-                              {t('approve')}
-                            </button>
-                            <button
-                              onClick={() => openRejectModal(request.id)}
-                              className="px-3 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 text-xs font-medium"
-                            >
-                              {t('reject')}
-                            </button>
-                          </div>
-                        ) : request.adminNote ? (
-                          <button
-                            onClick={() => {
-                              setAdminNote(request.adminNote || '');
-                              setActionModal({ type: 'view', returnRequestId: request.id });
-                            }}
-                            className="text-xs text-blue-600 hover:underline"
-                          >
-                            {t('viewNote')}
-                          </button>
-                        ) : (
-                          <span className="text-xs text-gray-400">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Pagination */}
-        {!loading && returnRequests.length > 0 && (
-          <div className="mt-4 flex justify-end">
-            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
-          </div>
-        )}
-      </div>
+            }
+          },
+          onReset: () => {
+            setFilter('all');
+            setPage(1);
+          },
+          isLoading: loading,
+        }}
+        pagination={{
+          page,
+          totalPages,
+          onPageChange: setPage,
+          disabled: loading,
+        }}
+        emptyState={{
+          title: t('noReturnRequests'),
+        }}
+      />
 
       {/* View Note Modal */}
       {actionModal.type === 'view' && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full">
-            <div className="flex items-center justify-between p-6 border-b">
-              <h2 className="text-lg font-bold">{t('adminNoteTitle')}</h2>
-              <button onClick={closeActionModal} className="text-gray-400 hover:text-gray-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" />
+          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+              <h2 className="text-xl font-bold text-gray-900">{t('adminNoteTitle')}</h2>
+              <button
+                type="button"
+                onClick={closeActionModal}
+                aria-label={t('common:close')}
+                className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              >
                 <FiX size={20} />
               </button>
             </div>
-            <div className="p-6">
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">{adminNote}</p>
+            <div className="p-5">
+              <p className="whitespace-pre-wrap text-sm text-gray-700">{adminNote}</p>
               <button
+                type="button"
                 onClick={closeActionModal}
-                className="mt-4 w-full px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-200"
+                className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50"
               >
                 {t('common:close')}
               </button>
@@ -280,88 +337,37 @@ export default function AdminReturnRequestsPage() {
         </div>
       )}
 
-      {/* Action Modal */}
-      {(actionModal.type === 'approve' || actionModal.type === 'reject') && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full">
-            <div className="flex items-center justify-between p-6 border-b">
-              <h2 className="text-lg font-bold">
-                {actionModal.type === 'approve'
-                  ? t('approveReturn')
-                  : t('rejectReturn')}
-              </h2>
-              <button
-                onClick={closeActionModal}
-                disabled={actionLoading}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <FiX size={20} />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (actionModal.type === 'approve') {
-                  handleApprove();
-                } else {
-                  handleReject();
-                }
-              }}
-              className="p-6 space-y-4"
-            >
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  {actionModal.type === 'approve'
-                    ? t('noteOptional')
-                    : t('rejectReasonRequired')}
-                </label>
-                <textarea
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder={
-                    actionModal.type === 'approve'
-                      ? t('notePlaceholder')
-                      : t('rejectReasonPlaceholder')
-                  }
-                  required={actionModal.type === 'reject'}
-                  className="w-full border rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  rows={3}
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={closeActionModal}
-                  disabled={actionLoading}
-                  className="flex-1 px-4 py-2 border rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                >
-                  {t('common:cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    actionLoading ||
-                    (actionModal.type === 'reject' && !adminNote.trim())
-                  }
-                  className={`flex-1 px-4 py-2 rounded-lg text-sm font-medium text-white ${
-                    actionModal.type === 'approve'
-                      ? 'bg-green-600 hover:bg-green-700 disabled:opacity-60'
-                      : 'bg-red-600 hover:bg-red-700 disabled:opacity-60'
-                  }`}
-                >
-                  {actionLoading
-                    ? t('common:processing')
-                    : actionModal.type === 'approve'
-                      ? t('approve')
-                      : t('reject')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </AdminLayout>
+      {/* Approve / Reject Drawer */}
+      <AdminFormDrawer
+        open={actionModal.type === 'approve' || actionModal.type === 'reject'}
+        onClose={closeActionModal}
+        onSubmit={handleSubmitAction}
+        title={
+          actionModal.type === 'approve' ? t('approveReturn') : t('rejectReturn')
+        }
+        saving={actionLoading}
+        submitLabel={actionModal.type === 'approve' ? t('approve') : t('reject')}
+        cancelLabel={t('common:cancel')}
+        isDirty={adminNote.trim().length > 0}
+      >
+        <label className="block text-sm font-medium text-gray-700">
+          {actionModal.type === 'approve'
+            ? t('noteOptional')
+            : t('rejectReasonRequired')}
+          <textarea
+            value={adminNote}
+            onChange={(e) => setAdminNote(e.target.value)}
+            placeholder={
+              actionModal.type === 'approve'
+                ? t('notePlaceholder')
+                : t('rejectReasonPlaceholder')
+            }
+            required={actionModal.type === 'reject'}
+            className="mt-1 w-full resize-none rounded-xl border border-gray-300 px-3 py-2 text-sm text-gray-700 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30"
+            rows={4}
+          />
+        </label>
+      </AdminFormDrawer>
+    </AdminPageLayout>
   );
 }

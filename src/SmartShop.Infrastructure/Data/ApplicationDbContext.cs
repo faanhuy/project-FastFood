@@ -41,6 +41,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<FaqDocument> FaqDocuments => Set<FaqDocument>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<SupportConversation> SupportConversations => Set<SupportConversation>();
+    public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<UserAddress> UserAddresses { get; set; }
     public DbSet<Store> Stores { get; set; }
     public DbSet<StoreInventory> StoreInventories { get; set; }

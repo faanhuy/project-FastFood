@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { FiInfo, FiSave } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import { AdminPageLayout } from '../../components/admin/ui';
 import { PageLoading } from '../../components/ui';
 import { adminLoyaltyService } from '../../services/adminLoyaltyService';
 import type { LoyaltySettingDto } from '../../types/loyalty';
@@ -53,7 +53,7 @@ export default function AdminLoyaltySettingsPage() {
   };
 
   return (
-    <AdminLayout title={t('loyaltySettingsTitle')}>
+    <AdminPageLayout title={t('loyaltySettingsTitle')} onRefresh={load}>
       <div className="mb-4">
         <p className="text-sm text-gray-500">{t('loyaltySettingsSubtitle')}</p>
       </div>
@@ -113,6 +113,6 @@ export default function AdminLoyaltySettingsPage() {
           })}
         </div>
       )}
-    </AdminLayout>
+    </AdminPageLayout>
   );
 }

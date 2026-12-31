@@ -1,17 +1,28 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiEdit2, FiTrash2, FiPlus, FiX, FiToggleLeft, FiToggleRight } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
 import { sizeService } from '../../services/sizeService';
+import { getApiError } from '../../utils/errorHandler';
 import type { SizeCategory, SizeDto, CreateSizeRequest, UpdateSizeRequest } from '../../types/size';
-import { SIZE_CATEGORY_LABELS } from '../../types/size';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  FormField,
+  useAdminConfirm,
+  type AdminSelectOption,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 
 const CATEGORIES: SizeCategory[] = ['DrinkSize', 'FoodPortion', 'MealSize', 'Custom'];
+const DEFAULT_CREATE: CreateSizeRequest = { category: 'DrinkSize', label: '', displayOrder: 0 };
+
+const FIELD_CLS =
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30';
 
 type TabKey = SizeCategory | 'all';
-
-const INPUT_CLS = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-rose-400 focus:outline-none';
 
 export default function SizeManagementPage() {
   const { t } = useTranslation(['admin', 'common', 'toast']);
@@ -19,22 +30,29 @@ export default function SizeManagementPage() {
   const [sizes, setSizes] = useState<SizeDto[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Create modal
   const [showCreate, setShowCreate] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateSizeRequest>({
-    category: 'DrinkSize',
-    label: '',
-    displayOrder: 0,
-  });
+  const [createForm, setCreateForm] = useState<CreateSizeRequest>(DEFAULT_CREATE);
   const [creating, setCreating] = useState(false);
 
-  // Edit modal
   const [editingSize, setEditingSize] = useState<SizeDto | null>(null);
-  const [editForm, setEditForm] = useState<UpdateSizeRequest>({
-    label: '',
-    displayOrder: 0,
-  });
+  const [editForm, setEditForm] = useState<UpdateSizeRequest>({ label: '', displayOrder: 0 });
+  const [editInitialForm, setEditInitialForm] = useState<UpdateSizeRequest>({ label: '', displayOrder: 0 });
   const [editing, setEditing] = useState(false);
+
+  const { confirm, confirmDialog } = useAdminConfirm();
+
+  const categoryLabel = (category: SizeCategory) =>
+    t(`admin:${({
+      DrinkSize: 'sizeTypeDrink',
+      FoodPortion: 'sizeTypeFood',
+      MealSize: 'sizeTypeMeal',
+      Custom: 'sizeTypeCustom',
+    } as Record<SizeCategory, string>)[category]}`);
+
+  const categoryOptions: AdminSelectOption[] = CATEGORIES.map((category) => ({
+    value: category,
+    label: categoryLabel(category),
+  }));
 
   const loadSizes = async () => {
     setLoading(true);
@@ -54,7 +72,6 @@ export default function SizeManagementPage() {
 
   const filteredSizes = tab === 'all' ? sizes : sizes.filter((s) => s.category === tab);
 
-  /* ── Create ── */
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!createForm.label.trim()) {
@@ -66,19 +83,20 @@ export default function SizeManagementPage() {
       const created = await sizeService.createSize(createForm);
       setSizes((prev) => [...prev, created]);
       setShowCreate(false);
-      setCreateForm({ category: 'DrinkSize', label: '', displayOrder: 0 });
+      setCreateForm(DEFAULT_CREATE);
       toast.success(t('toast:sizeCreated'));
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? t('toast:sizeCreateFailed'));
+    } catch (err: unknown) {
+      toast.error(getApiError(err, t('toast:sizeCreateFailed')));
     } finally {
       setCreating(false);
     }
   };
 
-  /* ── Edit ── */
   const openEdit = (size: SizeDto) => {
+    const initial: UpdateSizeRequest = { label: size.label, displayOrder: size.displayOrder };
     setEditingSize(size);
-    setEditForm({ label: size.label, displayOrder: size.displayOrder });
+    setEditForm(initial);
+    setEditInitialForm(initial);
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -90,307 +108,268 @@ export default function SizeManagementPage() {
     setEditing(true);
     try {
       const updated = await sizeService.updateMasterSize(editingSize.id, editForm);
-      setSizes((prev) => prev.map((s) => s.id === updated.id ? updated : s));
+      setSizes((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       setEditingSize(null);
       toast.success(t('toast:sizeUpdated'));
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? t('toast:sizeUpdateFailed'));
+    } catch (err: unknown) {
+      toast.error(getApiError(err, t('toast:sizeUpdateFailed')));
     } finally {
       setEditing(false);
     }
   };
 
-  /* ── Toggle Active ── */
-  const handleToggleActive = async (size: SizeDto) => {
+  const handleToggleActive = (size: SizeDto) => {
+    const doToggle = async () => {
+      try {
+        const updated = await sizeService.toggleSizeActive(size.id);
+        setSizes((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        toast.success(t('toast:sizeToggled'));
+      } catch (err: unknown) {
+        toast.error(getApiError(err, t('toast:sizeToggleFailed')));
+      }
+    };
+
     if (size.isActive) {
-      if (!confirm(t('admin:sizeDeactivateConfirm', { label: size.label }))) return;
+      confirm({
+        title: t('admin:bulkConfirmTitle'),
+        message: t('admin:sizeDeactivateConfirm', { label: size.label }),
+        variant: 'warning',
+        confirmLabel: t('admin:deactivate'),
+        onConfirm: doToggle,
+      });
+      return;
     }
-    try {
-      const updated = await sizeService.toggleSizeActive(size.id);
-      setSizes((prev) => prev.map((s) => s.id === updated.id ? updated : s));
-      toast.success(t('toast:sizeToggled'));
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? t('toast:sizeToggleFailed'));
-    }
+    void doToggle();
   };
 
-  /* ── Delete ── */
-  const handleDelete = async (size: SizeDto) => {
-    if (!confirm(t('admin:sizeDeleteConfirm', { label: size.label }))) return;
-    try {
-      await sizeService.deleteMasterSize(size.id);
-      setSizes((prev) => prev.filter((s) => s.id !== size.id));
-      toast.success(t('toast:sizeDeleted'));
-    } catch (err: any) {
-      toast.error(err.response?.data?.message ?? t('toast:sizeDeleteFailed'));
-    }
+  const handleDelete = (size: SizeDto) => {
+    confirm({
+      title: t('admin:bulkConfirmTitle'),
+      message: t('admin:sizeDeleteConfirm', { label: size.label }),
+      variant: 'danger',
+      confirmLabel: t('admin:delete'),
+      onConfirm: async () => {
+        try {
+          await sizeService.deleteMasterSize(size.id);
+          setSizes((prev) => prev.filter((s) => s.id !== size.id));
+          toast.success(t('toast:sizeDeleted'));
+        } catch (err: unknown) {
+          toast.error(getApiError(err, t('toast:sizeDeleteFailed')));
+        }
+      },
+    });
   };
+
+  const createDirty = JSON.stringify(createForm) !== JSON.stringify(DEFAULT_CREATE);
+  const editDirty = JSON.stringify(editForm) !== JSON.stringify(editInitialForm);
+
+  const columns: AdminTableColumn<SizeDto>[] = [
+    {
+      key: 'label',
+      header: t('admin:sizeName'),
+      filterType: 'text',
+      filterValue: (size) => size.label,
+      render: (size) => <span className="font-medium text-gray-800">{size.label}</span>,
+    },
+    {
+      key: 'category',
+      header: t('admin:sizeCategory'),
+      filterType: 'select',
+      filterOptions: categoryOptions,
+      filterValue: (size) => size.category,
+      render: (size) => <span className="text-gray-600">{categoryLabel(size.category)}</span>,
+    },
+    {
+      key: 'displayOrder',
+      header: t('admin:displayOrder'),
+      align: 'center',
+      headerClassName: 'text-center',
+      className: 'text-center text-gray-600',
+      filterType: 'number',
+      filterValue: (size) => size.displayOrder,
+      render: (size) => size.displayOrder,
+    },
+    {
+      key: 'status',
+      header: t('admin:sizeStatusCol'),
+      align: 'center',
+      headerClassName: 'text-center',
+      className: 'text-center',
+      filterType: 'select',
+      filterOptions: [
+        { value: 'true', label: t('admin:sizeActive') },
+        { value: 'false', label: t('admin:sizeInactive') },
+      ],
+      filterValue: (size) => String(size.isActive),
+      render: (size) => (
+        <span
+          className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
+            size.isActive
+              ? 'bg-green-100 text-green-700'
+              : 'bg-gray-100 text-gray-700'
+          }`}
+        >
+          {size.isActive ? t('admin:sizeActive') : t('admin:sizeInactive')}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('admin:sizeActions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      className: 'text-right whitespace-nowrap',
+      render: (size) => (
+        <AdminRowActions
+          actions={[
+            { label: t('admin:edit'), onClick: () => openEdit(size), variant: 'edit' },
+            {
+              label: size.isActive ? t('admin:deactivate') : t('admin:activate'),
+              onClick: () => handleToggleActive(size),
+              variant: 'view',
+            },
+            { label: t('admin:delete'), onClick: () => handleDelete(size), variant: 'delete' },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  const emptyTitle = tab === 'all'
+    ? t('admin:noSizes')
+    : t('admin:noSizesInCategory', { category: categoryLabel(tab as SizeCategory) });
 
   return (
-    <AdminLayout title={t('admin:manageSizes')}>
-      {/* Tabs + Add button */}
-      <div className="flex items-end justify-between mb-4 border-b">
-        <div className="flex gap-2 flex-wrap">
-          <button
-            onClick={() => setTab('all')}
-            className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
-              tab === 'all' ? 'border-rose-600 text-rose-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t('common:all')} ({sizes.length})
-          </button>
-          {CATEGORIES.map((cat) => {
-            const count = sizes.filter((s) => s.category === cat).length;
-            return (
-              <button
-                key={cat}
-                onClick={() => setTab(cat)}
-                className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
-                  tab === cat ? 'border-rose-600 text-rose-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                {SIZE_CATEGORY_LABELS[cat]} ({count})
-              </button>
-            );
-          })}
-        </div>
-
+    <AdminPageLayout
+      title={t('admin:manageSizes')}
+      actions={
         <button
           onClick={() => {
             setShowCreate(true);
-            setCreateForm({ category: 'DrinkSize', label: '', displayOrder: 0 });
+            setCreateForm(DEFAULT_CREATE);
           }}
-          className="mb-2 flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors shrink-0"
+          className="inline-flex h-10 items-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
-          <FiPlus size={14} />
-          {t('admin:addSize')}
+          + {t('admin:addSize')}
         </button>
+      }
+    >
+      <div className="mb-4 flex flex-wrap gap-2 border-b border-gray-200">
+        <button
+          onClick={() => setTab('all')}
+          className={`border-b-2 px-1 pb-2.5 text-sm font-medium transition-colors ${
+            tab === 'all' ? 'border-rose-600 text-rose-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          {t('common:all')} ({sizes.length})
+        </button>
+        {CATEGORIES.map((cat) => {
+          const count = sizes.filter((s) => s.category === cat).length;
+          return (
+            <button
+              key={cat}
+              onClick={() => setTab(cat)}
+              className={`border-b-2 px-1 pb-2.5 text-sm font-medium transition-colors ${
+                tab === cat ? 'border-rose-600 text-rose-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {categoryLabel(cat)} ({count})
+            </button>
+          );
+        })}
       </div>
 
-      {/* Sizes table */}
-      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        {loading ? (
-          <div className="p-8 text-center text-gray-400 text-sm">{t('admin:loadingSizes')}</div>
-        ) : filteredSizes.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-sm">
-            {tab === 'all' ? t('admin:noSizes') : t('admin:noSizesInCategory', { category: SIZE_CATEGORY_LABELS[tab as SizeCategory] })}
+      <AdminDataTable
+        columns={columns}
+        data={filteredSizes}
+        getRowId={(size) => size.id}
+        isLoading={loading}
+        emptyState={{
+          title: emptyTitle,
+          description: t('admin:emptyTableHint'),
+        }}
+      />
+
+      <AdminFormDrawer
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onSubmit={handleCreate}
+        title={t('admin:addNewSize')}
+        saving={creating}
+        submitLabel={t('common:save')}
+        isDirty={createDirty}
+        widthClass="max-w-md"
+      >
+        <FormField label={t('admin:sizeCategory')} required>
+          <AdminSelect
+            options={categoryOptions}
+            value={createForm.category}
+            onChange={(value) => setCreateForm((f) => ({
+              ...f,
+              category: (value ?? 'DrinkSize') as SizeCategory,
+            }))}
+            clearable={false}
+          />
+        </FormField>
+        <FormField label={t('admin:sizeName')} required>
+          <input
+            type="text"
+            required
+            className={FIELD_CLS}
+            value={createForm.label}
+            onChange={(e) => setCreateForm((f) => ({ ...f, label: e.target.value }))}
+            placeholder={t('admin:sizeNamePlaceholder')}
+            autoFocus
+          />
+        </FormField>
+        <FormField label={t('admin:displayOrder')}>
+          <input
+            type="number"
+            min={0}
+            className={FIELD_CLS}
+            value={createForm.displayOrder}
+            onChange={(e) => setCreateForm((f) => ({ ...f, displayOrder: Number(e.target.value) }))}
+          />
+        </FormField>
+      </AdminFormDrawer>
+
+      <AdminFormDrawer
+        open={Boolean(editingSize)}
+        onClose={() => setEditingSize(null)}
+        onSubmit={handleUpdate}
+        title={t('admin:editSize')}
+        saving={editing}
+        submitLabel={t('common:save')}
+        isDirty={editDirty}
+        widthClass="max-w-md"
+      >
+        <FormField label={t('admin:sizeCategory')}>
+          <div className="flex h-10 items-center rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-600">
+            {editingSize ? categoryLabel(editingSize.category) : ''}
           </div>
-        ) : (
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b bg-gray-50">
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('admin:sizeName')}</th>
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('admin:sizeCategory')}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('admin:displayOrder')}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('admin:sizeStatusCol')}</th>
-                <th className="text-right px-5 py-3 font-semibold text-gray-600">{t('admin:sizeActions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredSizes.map((size) => (
-                <tr key={size.id} className="hover:bg-gray-50">
-                  <td className="px-5 py-3 font-medium text-gray-800">{size.label}</td>
-                  <td className="px-5 py-3 text-sm text-gray-600">{SIZE_CATEGORY_LABELS[size.category]}</td>
-                  <td className="px-5 py-3 text-center text-gray-600">{size.displayOrder}</td>
-                  <td className="px-5 py-3 text-center">
-                    {size.isActive ? (
-                      <span className="inline-block bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                        {t('admin:sizeActive')}
-                      </span>
-                    ) : (
-                      <span className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                        {t('admin:sizeInactive')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => openEdit(size)}
-                        className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-rose-600 transition-colors"
-                        title={t('admin:edit')}
-                      >
-                        <FiEdit2 size={14} />
-                      </button>
-                      <button
-                        onClick={() => handleToggleActive(size)}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          size.isActive
-                            ? 'text-green-600 hover:bg-green-50 hover:text-green-700'
-                            : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
-                        }`}
-                        title={size.isActive ? t('admin:deactivate') : t('admin:activate')}
-                      >
-                        {size.isActive ? <FiToggleRight size={16} /> : <FiToggleLeft size={16} />}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(size)}
-                        className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors"
-                        title={t('admin:delete')}
-                      >
-                        <FiTrash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </FormField>
+        <FormField label={t('admin:sizeName')} required>
+          <input
+            type="text"
+            required
+            className={FIELD_CLS}
+            value={editForm.label}
+            onChange={(e) => setEditForm((f) => ({ ...f, label: e.target.value }))}
+            autoFocus
+          />
+        </FormField>
+        <FormField label={t('admin:displayOrder')}>
+          <input
+            type="number"
+            min={0}
+            className={FIELD_CLS}
+            value={editForm.displayOrder}
+            onChange={(e) => setEditForm((f) => ({ ...f, displayOrder: Number(e.target.value) }))}
+          />
+        </FormField>
+      </AdminFormDrawer>
 
-      {/* Create Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-base font-semibold text-gray-800">{t('admin:addNewSize')}</h3>
-              <button
-                onClick={() => setShowCreate(false)}
-                disabled={creating}
-                className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors disabled:opacity-50"
-              >
-                <FiX size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="px-6 py-5 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin:sizeCategory')}</label>
-                <select
-                  className={INPUT_CLS}
-                  value={createForm.category}
-                  onChange={(e) =>
-                    setCreateForm((f) => ({ ...f, category: e.target.value as SizeCategory }))
-                  }
-                >
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {SIZE_CATEGORY_LABELS[cat]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('admin:sizeName')} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  className={INPUT_CLS}
-                  value={createForm.label}
-                  onChange={(e) => setCreateForm((f) => ({ ...f, label: e.target.value }))}
-                  placeholder={t('admin:sizeNamePlaceholder')}
-                  autoFocus
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin:displayOrder')}</label>
-                <input
-                  type="number"
-                  min={0}
-                  className={INPUT_CLS}
-                  value={createForm.displayOrder}
-                  onChange={(e) =>
-                    setCreateForm((f) => ({ ...f, displayOrder: Number(e.target.value) }))
-                  }
-                />
-              </div>
-            </form>
-
-            <div className="flex items-center gap-3 px-6 py-4 bg-gray-50 border-t rounded-b-2xl">
-              <button
-                onClick={() => setShowCreate(false)}
-                disabled={creating}
-                className="flex-1 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {t('common:cancel')}
-              </button>
-              <button
-                onClick={handleCreate}
-                disabled={creating}
-                className="flex-1 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {creating ? t('common:saving') : t('common:save')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Modal */}
-      {editingSize && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-base font-semibold text-gray-800">{t('admin:editSize')}</h3>
-              <button
-                onClick={() => setEditingSize(null)}
-                disabled={editing}
-                className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors disabled:opacity-50"
-              >
-                <FiX size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleUpdate} className="px-6 py-5 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin:sizeCategory')}</label>
-                <div className="px-3 py-2 text-sm text-gray-600 bg-gray-50 rounded-lg border border-gray-300">
-                  {SIZE_CATEGORY_LABELS[editingSize.category]}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('sizeNameLabel')} <span className="text-red-500">{t('required')}</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  className={INPUT_CLS}
-                  value={editForm.label}
-                  onChange={(e) => setEditForm((f) => ({ ...f, label: e.target.value }))}
-                  autoFocus
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('displayOrderLabel')}</label>
-                <input
-                  type="number"
-                  min={0}
-                  className={INPUT_CLS}
-                  value={editForm.displayOrder}
-                  onChange={(e) =>
-                    setEditForm((f) => ({ ...f, displayOrder: Number(e.target.value) }))
-                  }
-                />
-              </div>
-            </form>
-
-            <div className="flex items-center gap-3 px-6 py-4 bg-gray-50 border-t rounded-b-2xl">
-              <button
-                onClick={() => setEditingSize(null)}
-                disabled={editing}
-                className="flex-1 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {t('common:cancel')}
-              </button>
-              <button
-                onClick={handleUpdate}
-                disabled={editing}
-                className="flex-1 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {editing ? t('common:saving') : t('common:save')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

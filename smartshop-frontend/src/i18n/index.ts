@@ -33,7 +33,7 @@ i18n
     interpolation: {
       escapeValue: false,
     },
-    saveMissing: import.meta.env.DEV,
+    saveMissing: false,
   });
 
 export default i18n;

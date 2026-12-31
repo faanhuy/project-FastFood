@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import {
-  FiChevronDown,
-  FiChevronUp,
-  FiEdit2,
-  FiPlus,
-  FiToggleLeft,
-  FiToggleRight,
-  FiTrash2,
-} from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
-import { Modal, PageLoading } from '../../components/ui';
+import { FiPlus, FiTrash2 } from 'react-icons/fi';
 import { ProductSelect } from '../../components/admin/ProductSelect';
 import ImageUploadField from '../../components/common/ImageUploadField';
-import { useConfirm } from '../../hooks/useConfirm';
-import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  AdminSelect,
+  useAdminConfirm,
+  type AdminSelectOption,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 import { adminLoyaltyService } from '../../services/adminLoyaltyService';
 import { imageService } from '../../services/imageService';
 import type { SpinProgramPayload } from '../../services/adminLoyaltyService';
@@ -24,7 +22,7 @@ import { formatDateTime, formatPrice } from '../../utils/formatters';
 import { getApiError } from '../../utils/errorHandler';
 
 const INPUT_CLS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200';
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30';
 
 const PRIZE_TYPES: SpinPrizeType[] = ['None', 'Voucher', 'Product', 'Points', 'SpinTicket'];
 const PRIZE_COLORS = ['#fb7185', '#f59e0b', '#34d399', '#60a5fa', '#a78bfa', '#f472b6', '#facc15', '#2dd4bf'];
@@ -129,8 +127,7 @@ function emptyForm(): SpinForm {
 
 export default function AdminSpinProgramPage() {
   const { t } = useTranslation(['admin', 'common']);
-  const { confirm, ConfirmDialog } = useConfirm();
-  const { markDirty, resetDirty, guardClose } = useUnsavedChangesGuard(confirm);
+  const { confirm, confirmDialog } = useAdminConfirm();
 
   const [programs, setPrograms] = useState<SpinProgramDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -139,7 +136,11 @@ export default function AdminSpinProgramPage() {
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [voucherTemplates, setVoucherTemplates] = useState<VoucherTemplateDto[]>([]);
-  const [expandedPrizes, setExpandedPrizes] = useState<Set<number>>(new Set());
+  const [dirty, setDirty] = useState(false);
+  const [selectedPrizeIndex, setSelectedPrizeIndex] = useState<number>(0);
+
+  const markDirty = () => setDirty(true);
+  const resetDirty = () => setDirty(false);
 
   const load = async () => {
     setLoading(true);
@@ -195,25 +196,17 @@ export default function AdminSpinProgramPage() {
     );
   };
 
-  const togglePrizeDetails = (index: number) =>
-    setExpandedPrizes((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
-
   const openCreate = () => {
     resetDirty();
     setEditingId(null);
-    setExpandedPrizes(new Set([0]));
+    setSelectedPrizeIndex(0);
     setForm(emptyForm());
   };
 
   const openEdit = (program: SpinProgramDto) => {
     resetDirty();
     setEditingId(program.id);
-    setExpandedPrizes(new Set());
+    setSelectedPrizeIndex(0);
     setForm({
       name: program.name,
       headerTitle: program.headerTitle,
@@ -379,6 +372,7 @@ export default function AdminSpinProgramPage() {
       }
       setForm(null);
       setEditingId(null);
+      resetDirty();
       await load();
     } catch (err) {
       toast.error(getApiError(err, t('spinSaveFailed')));
@@ -387,48 +381,48 @@ export default function AdminSpinProgramPage() {
     }
   };
 
-  const handleToggle = async (program: SpinProgramDto) => {
-    const ok = await confirm({
+  const handleToggle = (program: SpinProgramDto) => {
+    confirm({
       title: t('spinToggleTitle'),
       message: t('spinToggleMessage', { name: program.name }),
       variant: 'warning',
       confirmLabel: program.isActive ? t('deactivate') : t('activate'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(program.id);
+        try {
+          await adminLoyaltyService.setSpinProgramActive(program.id, !program.isActive);
+          toast.success(t('spinToggled'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('spinToggleFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(program.id);
-    try {
-      await adminLoyaltyService.setSpinProgramActive(program.id, !program.isActive);
-      toast.success(t('spinToggled'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('spinToggleFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
-  const handleDelete = async (program: SpinProgramDto) => {
-    const ok = await confirm({
+  const handleDelete = (program: SpinProgramDto) => {
+    confirm({
       title: t('spinDeleteTitle'),
       message: t('spinDeleteMessage', { name: program.name }),
       variant: 'danger',
       confirmLabel: t('common:delete'),
       cancelLabel: t('common:cancel'),
+      onConfirm: async () => {
+        setActionId(program.id);
+        try {
+          await adminLoyaltyService.deleteSpinProgram(program.id);
+          toast.success(t('spinDeleted'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, t('spinDeleteFailed')));
+        } finally {
+          setActionId(null);
+        }
+      },
     });
-    if (!ok) return;
-
-    setActionId(program.id);
-    try {
-      await adminLoyaltyService.deleteSpinProgram(program.id);
-      toast.success(t('spinDeleted'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, t('spinDeleteFailed')));
-    } finally {
-      setActionId(null);
-    }
   };
 
   const totalPrizeWeight = form
@@ -440,134 +434,236 @@ export default function AdminSpinProgramPage() {
     return totalPrizeWeight > 0 ? (weight / totalPrizeWeight) * 100 : 0;
   };
 
+  const prizeTypeOptions: AdminSelectOption[] = PRIZE_TYPES.map((type) => ({
+    value: type,
+    label: t(`rewardType.${type}`),
+  }));
+
+  const voucherTemplateOptions: AdminSelectOption[] = voucherTemplates.map((template) => ({
+    value: template.id,
+    label: `${template.name} · ${
+      template.discountType === 'Percentage'
+        ? `${template.discountValue}%`
+        : formatPrice(template.discountValue)
+    }`,
+  }));
+
+  const getProgramStatus = (program: SpinProgramDto) => {
+    if (!program.isActive) {
+      return { label: t('programStatusPaused'), cls: 'bg-gray-100 text-gray-600' };
+    }
+    const now = Date.now();
+    const start = new Date(program.startAt).getTime();
+    const end = new Date(program.endAt).getTime();
+    if (now < start) {
+      return { label: t('programStatusUpcoming'), cls: 'bg-blue-100 text-blue-700' };
+    }
+    if (now > end) {
+      return { label: t('programStatusEnded'), cls: 'bg-gray-100 text-gray-600' };
+    }
+    return { label: t('programStatusActive'), cls: 'bg-green-100 text-green-700' };
+  };
+
+  const programColumns: AdminTableColumn<SpinProgramDto>[] = [
+    {
+      key: 'name',
+      header: t('spinName'),
+      filterType: 'text',
+      filterValue: (program) => program.name,
+      render: (program) => (
+        <div className="min-w-[220px]">
+          <p className="font-semibold text-gray-800">{program.name}</p>
+          <p className="mt-0.5 max-w-xs truncate text-xs text-gray-500">
+            {program.headerTitle}
+          </p>
+          {program.headerSubtitle && (
+            <p className="max-w-xs truncate text-[11px] text-gray-400">
+              {program.headerSubtitle}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      filterType: 'select',
+      filterOptions: [
+        { value: 'true', label: t('active') },
+        { value: 'false', label: t('inactive') },
+      ],
+      filterValue: (program) => String(program.isActive),
+      render: (program) => {
+        const status = getProgramStatus(program);
+        return (
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${status.cls}`}>
+            {status.label}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'time',
+      header: t('campaignTime'),
+      render: (program) => (
+        <span className="whitespace-nowrap text-xs text-gray-500">
+          {formatDateTime(program.startAt)} → {formatDateTime(program.endAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'prizes',
+      header: t('spinPrizes'),
+      render: (program) => (
+        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+          {t('spinPrizeCount', { count: program.prizes.length })}
+        </span>
+      ),
+    },
+    {
+      key: 'points',
+      header: t('spinPointsPerTicket'),
+      align: 'center',
+      headerClassName: 'text-center',
+      render: (program) => (
+        <span className="text-xs text-gray-600">{program.pointsPerTicket}</span>
+      ),
+    },
+    {
+      key: 'limit',
+      header: t('spinDailySpinLimit'),
+      align: 'center',
+      headerClassName: 'text-center',
+      render: (program) => (
+        <span className="text-xs text-gray-600">{program.dailySpinLimit}</span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      render: (program) => (
+        <AdminRowActions
+          actions={[
+            {
+              label: t('edit'),
+              onClick: () => openEdit(program),
+              variant: 'edit',
+            },
+            {
+              label: program.isActive ? t('deactivate') : t('activate'),
+              onClick: () => handleToggle(program),
+              disabled: actionId === program.id,
+              variant: program.isActive ? 'delete' : 'view',
+            },
+            {
+              label: t('delete'),
+              onClick: () => handleDelete(program),
+              disabled: actionId === program.id,
+              variant: 'delete',
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  const missingPrizeCount = form
+    ? form.prizes.filter(
+        (row) =>
+          (row.prizeType === 'Product' && !row.productId) ||
+          (row.prizeType === 'Voucher' && !row.voucherTemplateId) ||
+          Number(row.weight) <= 0,
+      ).length
+    : 0;
+
+  const buildWheelGradient = () => {
+    if (!form || form.prizes.length === 0 || totalPrizeWeight <= 0) {
+      return 'conic-gradient(#e5e7eb 0% 100%)';
+    }
+    let cursor = 0;
+    const stops = form.prizes.map((row, index) => {
+      const start = cursor;
+      cursor += prizeProbability(row);
+      const color = row.color || PRIZE_COLORS[index % PRIZE_COLORS.length];
+      return `${color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+    });
+    return `conic-gradient(${stops.join(', ')})`;
+  };
+
+  const prizeIsValid = (row: PrizeRow) => {
+    if (Number(row.weight) <= 0) return false;
+    if (row.prizeType === 'Product') return Boolean(row.productId);
+    if (row.prizeType === 'Voucher') return Boolean(row.voucherTemplateId);
+    return true;
+  };
+
+  const copyPreviousPrize = (index: number) => {
+    if (index <= 0 || !form) return;
+    const previous = form.prizes[index - 1];
+    if (!previous) return;
+    markDirty();
+    setForm({
+      ...form,
+      prizes: form.prizes.map((row, rowIndex) =>
+        rowIndex === index ? { ...previous, sortOrder: row.sortOrder } : row,
+      ),
+    });
+  };
+
+  const applyPrizeToAll = (index: number) => {
+    if (!form) return;
+    const source = form.prizes[index];
+    if (!source) return;
+    markDirty();
+    setForm({
+      ...form,
+      prizes: form.prizes.map((row) => ({ ...source, sortOrder: row.sortOrder })),
+    });
+  };
+
   return (
-    <AdminLayout title={t('spinTitle')}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-500">{t('spinSubtitle')}</p>
+    <AdminPageLayout
+      title={t('spinTitle')}
+      onRefresh={() => void load()}
+      actions={
         <button
           onClick={openCreate}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
           <FiPlus size={15} aria-hidden />
           {t('spinCreate')}
         </button>
-      </div>
+      }
+    >
+      <p className="mb-4 text-sm text-gray-500">{t('spinSubtitle')}</p>
 
-      {loading ? (
-        <PageLoading label={t('common:loading')} />
-      ) : programs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed bg-white py-14 text-center text-sm text-gray-400">
-          {t('spinEmpty')}
-        </div>
-      ) : (
-        <div className="grid gap-3">
-          {programs.map((program) => (
-            <div
-              key={program.id}
-              className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold text-gray-800">{program.name}</h3>
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-                        program.isActive
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {program.isActive ? t('active') : t('inactive')}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs font-medium text-gray-600">{program.headerTitle}</p>
-                  {program.headerSubtitle && (
-                    <p className="text-xs text-gray-500">{program.headerSubtitle}</p>
-                  )}
-                  <p className="mt-1 text-xs text-gray-500">
-                    {formatDateTime(program.startAt)} → {formatDateTime(program.endAt)}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-gray-500">
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5">
-                      {t('spinPrizeCount', { count: program.prizes.length })}
-                    </span>
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5">
-                      {t('spinPointsPerTicketShort', { count: program.pointsPerTicket })}
-                    </span>
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5">
-                      {t('spinDailyLimitShort', { count: program.dailySpinLimit })}
-                    </span>
-                  </div>
-                </div>
+      <AdminDataTable
+        columns={programColumns}
+        data={programs}
+        getRowId={(program) => program.id}
+        isLoading={loading}
+        emptyState={{ title: t('spinEmpty') }}
+      />
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    onClick={() => openEdit(program)}
-                    className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-rose-600"
-                    title={t('edit')}
-                    aria-label={t('edit')}
-                  >
-                    <FiEdit2 size={14} aria-hidden />
-                  </button>
-                  <button
-                    onClick={() => handleToggle(program)}
-                    disabled={actionId === program.id}
-                    className={`rounded-lg p-2 transition-colors disabled:opacity-50 ${
-                      program.isActive
-                        ? 'text-green-600 hover:bg-green-50'
-                        : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600'
-                    }`}
-                    title={program.isActive ? t('deactivate') : t('activate')}
-                    aria-label={program.isActive ? t('deactivate') : t('activate')}
-                  >
-                    {program.isActive ? (
-                      <FiToggleRight size={16} aria-hidden />
-                    ) : (
-                      <FiToggleLeft size={16} aria-hidden />
-                    )}
-                  </button>
-                  <button
-                    onClick={() => handleDelete(program)}
-                    disabled={actionId === program.id}
-                    className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                    title={t('delete')}
-                    aria-label={t('delete')}
-                  >
-                    <FiTrash2 size={14} aria-hidden />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <Modal
-        isOpen={form !== null}
-        onClose={() => void guardClose(closeForm)}
+      <AdminFormDrawer
+        open={form !== null}
+        onClose={closeForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
         title={editingId ? t('spinEditTitle') : t('spinCreate')}
-        size="lg"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => void guardClose(closeForm)}
-              disabled={saving}
-              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-            >
-              {t('common:cancel')}
-            </button>
-            <button
-              onClick={() => void handleSubmit()}
-              disabled={saving}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              {saving ? t('saving') : t('save')}
-            </button>
-          </div>
-        }
+        saving={saving}
+        isDirty={dirty}
+        submitLabel={t('save')}
+        cancelLabel={t('common:cancel')}
+        widthClass="max-w-6xl"
       >
         {form && (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_320px]">
+            <div className="space-y-4">
             <p className="rounded-lg bg-rose-50/60 px-3 py-2 text-[11px] text-rose-600">
               {t('previewFirstHint')}
             </p>
@@ -698,45 +794,47 @@ export default function AdminSpinProgramPage() {
                 </button>
               </div>
 
-              {/* Xem trước tỷ lệ trúng theo trọng số */}
-              <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-3">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-amber-600">
-                  {t('spinOddsPreview')}
-                </p>
-                {form.prizes.length === 0 ? (
-                  <p className="text-xs text-amber-500">{t('spinOddsPreviewEmpty')}</p>
-                ) : (
-                  <>
-                    <div className="flex h-3 overflow-hidden rounded-full bg-white">
-                      {form.prizes.map((row, index) => (
-                        <div
-                          key={index}
-                          style={{
-                            width: `${prizeProbability(row)}%`,
-                            backgroundColor: row.color || PRIZE_COLORS[index % PRIZE_COLORS.length],
-                          }}
-                          title={`${row.label || t('spinPrizeUntitled')}: ${prizeProbability(row).toFixed(1)}%`}
-                        />
-                      ))}
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                      {form.prizes.map((row, index) => (
-                        <span
-                          key={index}
-                          className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-gray-600"
-                        >
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{
-                              backgroundColor: row.color || PRIZE_COLORS[index % PRIZE_COLORS.length],
-                            }}
-                          />
-                          {row.label || t('spinPrizeUntitled')} · {prizeProbability(row).toFixed(1)}%
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                )}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                {form.prizes.map((row, index) => {
+                  const selected = selectedPrizeIndex === index;
+                  const valid = prizeIsValid(row);
+                  const color = row.color || PRIZE_COLORS[index % PRIZE_COLORS.length];
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => setSelectedPrizeIndex(index)}
+                      className={`flex flex-col items-center rounded-xl border px-2 py-2 text-center transition-colors ${
+                        selected
+                          ? 'border-rose-300 bg-rose-50'
+                          : 'border-gray-200 bg-white hover:border-rose-200'
+                      }`}
+                    >
+                      <span
+                        className="h-7 w-7 rounded-full shadow-inner"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="mt-1 max-w-[92px] truncate text-[11px] font-semibold text-gray-700">
+                        {row.label || t('spinPrizeUntitled')}
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-gray-400">
+                        {t(`rewardType.${row.prizeType}`)}
+                      </span>
+                      <span className="mt-1 inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
+                        {prizeProbability(row).toFixed(1)}%
+                      </span>
+                      <span
+                        className={`mt-1 inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-medium ${
+                          valid
+                            ? 'bg-green-50 text-green-600'
+                            : 'bg-amber-50 text-amber-600'
+                        }`}
+                      >
+                        {valid ? t('checkInVoucherSelected') : t('spinMissingInfo')}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {form.prizes.length === 0 ? (
@@ -744,266 +842,281 @@ export default function AdminSpinProgramPage() {
                   {t('spinPrizeEmpty')}
                 </p>
               ) : (
-                form.prizes.map((row, index) => {
-                  const expanded = expandedPrizes.has(index);
-                  const probability = prizeProbability(row);
+                (() => {
+                  const index = Math.min(selectedPrizeIndex, form.prizes.length - 1);
+                  const row = form.prizes[index];
+                  if (!row) return null;
                   const color = row.color || PRIZE_COLORS[index % PRIZE_COLORS.length];
 
                   return (
-                    <div key={index} className="overflow-hidden rounded-xl border border-gray-200">
-                      {/* Preview trước: loại giải, tỷ lệ, tồn kho. */}
-                      <div className="flex items-center gap-3 p-3">
-                        <span
-                          className="h-9 w-9 shrink-0 rounded-full shadow-inner"
-                          style={{ backgroundColor: color }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-gray-800">
-                            {row.label || t('spinPrizeUntitled')}
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600">
-                              {t(`rewardType.${row.prizeType}`)}
-                            </span>
-                            <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
-                              {probability.toFixed(1)}%
-                            </span>
-                            {row.prizeType === 'Points' && (
-                              <span className="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
-                                +{row.points || 0} {t('pointsShort')}
-                              </span>
-                            )}
-                            {row.prizeType === 'SpinTicket' && (
-                              <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
-                                +{row.spinTickets || 0} {t('ticketsShort')}
-                              </span>
-                            )}
-                            {row.prizeType === 'Voucher' && (
-                              <span
-                                className={`rounded-full px-2 py-0.5 font-medium ${
-                                  row.voucherTemplateId
-                                    ? 'bg-green-50 text-green-700'
-                                    : 'bg-red-50 text-red-600'
-                                }`}
-                              >
-                                {row.voucherTemplateId
-                                  ? t('checkInVoucherSelected')
-                                  : t('checkInVoucherMissing')}
-                              </span>
-                            )}
-                            {row.prizeType === 'Product' && (
-                              <span
-                                className={`rounded-full px-2 py-0.5 font-medium ${
-                                  row.productId
-                                    ? 'bg-green-50 text-green-700'
-                                    : 'bg-red-50 text-red-600'
-                                }`}
-                              >
-                                {row.productId
-                                  ? t('spinProductSelected')
-                                  : t('checkInProductMissing')}
-                              </span>
-                            )}
-                            {row.remainingQuantity !== '' && (
-                              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">
-                                {t('spinStockShort', { count: row.remainingQuantity })}
-                              </span>
-                            )}
+                    <div className="rounded-xl border border-gray-200 bg-white p-3">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-9 w-9 shrink-0 rounded-full shadow-inner"
+                            style={{ backgroundColor: color }}
+                          />
+                          <div>
+                            <p className="text-sm font-semibold text-gray-800">
+                              {row.label || t('spinPrizeUntitled')}
+                            </p>
+                            <p className="text-[11px] text-gray-400">
+                              {t(`rewardType.${row.prizeType}`)} · {prizeProbability(row).toFixed(1)}%
+                            </p>
                           </div>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => togglePrizeDetails(index)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-[11px] font-semibold text-gray-600 transition-colors hover:bg-gray-50"
-                        >
-                          {expanded ? <FiChevronUp size={12} /> : <FiChevronDown size={12} />}
-                          {expanded ? t('hideDetails') : t('details')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removePrize(index)}
-                          className="rounded-lg p-1.5 text-red-500 transition-colors hover:bg-red-50"
-                          title={t('spinRemovePrize')}
-                          aria-label={t('spinRemovePrize')}
-                        >
-                          <FiTrash2 size={14} aria-hidden />
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {index > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => copyPreviousPrize(index)}
+                              className="rounded-lg border border-gray-200 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-50"
+                            >
+                              {t('spinCopyPrevious')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => applyPrizeToAll(index)}
+                            className="rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                          >
+                            {t('spinApplyToAll')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removePrize(index)}
+                            className="rounded-lg p-1.5 text-red-500 transition-colors hover:bg-red-50"
+                            title={t('spinRemovePrize')}
+                            aria-label={t('spinRemovePrize')}
+                          >
+                            <FiTrash2 size={14} aria-hidden />
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Chi tiết: field đổi theo loại giải. */}
-                      {expanded && (
-                        <div className="grid grid-cols-2 gap-2 border-t border-gray-100 bg-gray-50/60 p-3 md:grid-cols-4">
-                          <label className="col-span-2 text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeLabel')}
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <label className="col-span-2 text-[11px] font-medium text-gray-500">
+                          {t('spinPrizeLabel')}
+                          <input
+                            value={row.label}
+                            onChange={(event) =>
+                              updatePrize(index, { label: event.target.value })
+                            }
+                            className={INPUT_CLS}
+                          />
+                        </label>
+                        <div className="text-[11px] font-medium text-gray-500">
+                          <p className="mb-1">{t('spinPrizeType')}</p>
+                          <AdminSelect
+                            options={prizeTypeOptions}
+                            value={row.prizeType}
+                            onChange={(value) =>
+                              updatePrize(index, {
+                                prizeType: (value ?? 'None') as SpinPrizeType,
+                              })
+                            }
+                            searchable={false}
+                          />
+                        </div>
+                        <label className="text-[11px] font-medium text-gray-500">
+                          {t('spinPrizeWeight')}
+                          <input
+                            type="number"
+                            min={1}
+                            value={row.weight}
+                            onChange={(event) =>
+                              updatePrize(index, { weight: event.target.value })
+                            }
+                            className={INPUT_CLS}
+                          />
+                        </label>
+                        <label className="text-[11px] font-medium text-gray-500">
+                          {t('spinPrizeRemaining')}
+                          <input
+                            type="number"
+                            min={0}
+                            value={row.remainingQuantity}
+                            onChange={(event) =>
+                              updatePrize(index, { remainingQuantity: event.target.value })
+                            }
+                            className={INPUT_CLS}
+                          />
+                        </label>
+                        <label className="text-[11px] font-medium text-gray-500">
+                          {t('spinPrizeSortOrder')}
+                          <input
+                            type="number"
+                            min={0}
+                            value={row.sortOrder}
+                            onChange={(event) =>
+                              updatePrize(index, { sortOrder: event.target.value })
+                            }
+                            className={INPUT_CLS}
+                          />
+                        </label>
+                        <div className="col-span-2 text-[11px] font-medium text-gray-500">
+                          {t('spinPrizeColor')}
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
                             <input
-                              value={row.label}
+                              type="color"
+                              value={/^#[0-9a-fA-F]{6}$/.test(row.color || color) ? (row.color || color) : color}
                               onChange={(event) =>
-                                updatePrize(index, { label: event.target.value })
+                                updatePrize(index, { color: event.target.value })
                               }
-                              className={INPUT_CLS}
+                              className="h-10 w-12 cursor-pointer rounded-lg border border-gray-300 bg-white p-1"
                             />
-                          </label>
-                          <label className="text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeType')}
-                            <select
-                              value={row.prizeType}
-                              onChange={(event) =>
-                                updatePrize(index, {
-                                  prizeType: event.target.value as SpinPrizeType,
-                                })
-                              }
-                              className={INPUT_CLS}
-                            >
-                              {PRIZE_TYPES.map((type) => (
-                                <option key={type} value={type}>
-                                  {t(`rewardType.${type}`)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeWeight')}
-                            <input
-                              type="number"
-                              min={1}
-                              value={row.weight}
-                              onChange={(event) =>
-                                updatePrize(index, { weight: event.target.value })
-                              }
-                              className={INPUT_CLS}
-                            />
-                          </label>
-                          <label className="text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeRemaining')}
-                            <input
-                              type="number"
-                              min={0}
-                              value={row.remainingQuantity}
-                              onChange={(event) =>
-                                updatePrize(index, { remainingQuantity: event.target.value })
-                              }
-                              className={INPUT_CLS}
-                            />
-                          </label>
-                          <label className="text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeSortOrder')}
-                            <input
-                              type="number"
-                              min={0}
-                              value={row.sortOrder}
-                              onChange={(event) =>
-                                updatePrize(index, { sortOrder: event.target.value })
-                              }
-                              className={INPUT_CLS}
-                            />
-                          </label>
-                          <label className="text-[11px] font-medium text-gray-500">
-                            {t('spinPrizeColor')}
                             <input
                               value={row.color}
                               placeholder="#e11d48"
                               onChange={(event) =>
                                 updatePrize(index, { color: event.target.value })
                               }
+                              className={`${INPUT_CLS} min-w-0 flex-1`}
+                            />
+                            <div className="flex w-full flex-wrap gap-1">
+                              {PRIZE_COLORS.map((paletteColor) => (
+                                <button
+                                  key={paletteColor}
+                                  type="button"
+                                  onClick={() => updatePrize(index, { color: paletteColor })}
+                                  className="h-5 w-5 rounded-full border border-white shadow"
+                                  style={{ backgroundColor: paletteColor }}
+                                  aria-label={paletteColor}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {row.prizeType === 'Points' && (
+                          <label className="text-[11px] font-medium text-gray-500">
+                            {t('spinPrizePoints')}
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={row.points}
+                              onChange={(event) =>
+                                updatePrize(index, { points: event.target.value })
+                              }
                               className={INPUT_CLS}
                             />
                           </label>
+                        )}
 
-                          {row.prizeType === 'Points' && (
-                            <label className="text-[11px] font-medium text-gray-500">
-                              {t('spinPrizePoints')}
-                              <input
-                                type="number"
-                                min={0}
-                                step="any"
-                                value={row.points}
-                                onChange={(event) =>
-                                  updatePrize(index, { points: event.target.value })
-                                }
-                                className={INPUT_CLS}
-                              />
-                            </label>
-                          )}
+                        {row.prizeType === 'SpinTicket' && (
+                          <label className="text-[11px] font-medium text-gray-500">
+                            {t('spinPrizeSpinTickets')}
+                            <input
+                              type="number"
+                              min={0}
+                              value={row.spinTickets}
+                              onChange={(event) =>
+                                updatePrize(index, { spinTickets: event.target.value })
+                              }
+                              className={INPUT_CLS}
+                            />
+                          </label>
+                        )}
 
-                          {row.prizeType === 'SpinTicket' && (
-                            <label className="text-[11px] font-medium text-gray-500">
-                              {t('spinPrizeSpinTickets')}
-                              <input
-                                type="number"
-                                min={0}
-                                value={row.spinTickets}
-                                onChange={(event) =>
-                                  updatePrize(index, { spinTickets: event.target.value })
-                                }
-                                className={INPUT_CLS}
-                              />
-                            </label>
-                          )}
-
-                          {row.prizeType === 'Voucher' && (
-                            <label className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-3">
-                              {t('spinPrizeVoucherTemplate')}
-                              <select
-                                value={row.voucherTemplateId}
-                                onChange={(event) =>
-                                  updatePrize(index, {
-                                    voucherTemplateId: event.target.value,
-                                  })
-                                }
-                                className={INPUT_CLS}
-                              >
-                                <option value="">{t('checkInRewardSelectVoucher')}</option>
-                                {voucherTemplates.map((template) => (
-                                  <option key={template.id} value={template.id}>
-                                    {template.name} ·{' '}
-                                    {template.discountType === 'Percentage'
-                                      ? `${template.discountValue}%`
-                                      : formatPrice(template.discountValue)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-
-                          {row.prizeType === 'Product' && (
-                            <label className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-3">
-                              {t('spinPrizeProduct')}
-                              <ProductSelect
-                                value={row.productId}
-                                onChange={(value) => updatePrize(index, { productId: value })}
-                                className={INPUT_CLS}
-                              />
-                            </label>
-                          )}
-
-                          <div className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-4">
-                            <p>{t('spinPrizeImage')}</p>
-                            <ImageUploadField
-                              label={null}
-                              currentUrl={row.imageUrl}
-                              onUploaded={(url) => updatePrize(index, { imageUrl: url ?? '' })}
-                              uploadFn={imageService.uploadLoyaltyImage}
+                        {row.prizeType === 'Voucher' && (
+                          <div className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-3">
+                            <p className="mb-1">{t('spinPrizeVoucherTemplate')}</p>
+                            <AdminSelect
+                              options={voucherTemplateOptions}
+                              value={row.voucherTemplateId || null}
+                              onChange={(value) =>
+                                updatePrize(index, { voucherTemplateId: value ?? '' })
+                              }
+                              placeholder={t('checkInRewardSelectVoucher')}
+                              clearable
                             />
                           </div>
+                        )}
 
-                          <p className="col-span-full text-[11px] text-gray-400">
-                            {row.prizeType === 'None'
-                              ? t('spinPrizeNoneHint')
-                              : t('spinPrizeTypeHint')}
-                          </p>
+                        {row.prizeType === 'Product' && (
+                          <label className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-3">
+                            {t('spinPrizeProduct')}
+                            <ProductSelect
+                              value={row.productId}
+                              onChange={(value) => updatePrize(index, { productId: value })}
+                            />
+                          </label>
+                        )}
+
+                        <div className="col-span-2 text-[11px] font-medium text-gray-500 md:col-span-4">
+                          <p>{t('spinPrizeImage')}</p>
+                          <ImageUploadField
+                            label={null}
+                            currentUrl={row.imageUrl}
+                            onUploaded={(url) => updatePrize(index, { imageUrl: url ?? '' })}
+                            uploadFn={imageService.uploadLoyaltyImage}
+                          />
                         </div>
-                      )}
+
+                        <p className="col-span-full text-[11px] text-gray-400">
+                          {row.prizeType === 'None'
+                            ? t('spinPrizeNoneHint')
+                            : t('spinPrizeTypeHint')}
+                        </p>
+                      </div>
                     </div>
                   );
-                })
+                })()
               )}
+            </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="sticky top-0 rounded-2xl border border-rose-100 bg-rose-50/40 p-4">
+                <h4 className="mb-3 text-sm font-semibold text-gray-800">
+                  {t('spinLivePreview')}
+                </h4>
+                <div className="mx-auto flex max-w-[230px] flex-col items-center">
+                  <div
+                    className="relative h-48 w-48 rounded-full border-8 border-white shadow-lg"
+                    style={{ background: buildWheelGradient() }}
+                  >
+                    <div className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-center text-[10px] font-bold text-rose-600 shadow">
+                      {t('spinTitle')}
+                    </div>
+                  </div>
+                  {form.prizes.length === 0 && (
+                    <p className="mt-3 text-center text-xs text-gray-400">
+                      {t('spinPreviewEmpty')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 space-y-2">
+                  <h4 className="text-sm font-semibold text-gray-800">
+                    {t('spinSummaryCheck')}
+                  </h4>
+                  <div className="flex justify-between text-xs text-gray-600">
+                    <span>{t('spinPrizes')}</span>
+                    <b>{form.prizes.length}</b>
+                  </div>
+                  <div className="flex justify-between text-xs text-gray-600">
+                    <span>{t('spinTotalWeight')}</span>
+                    <b>{totalPrizeWeight}</b>
+                  </div>
+                  {missingPrizeCount > 0 ? (
+                    <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+                      {t('spinMissingInfo')}: {missingPrizeCount}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-green-50 px-3 py-2 text-xs font-medium text-green-700">
+                      {t('spinOddsPreview')}: OK
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
-      </Modal>
+      </AdminFormDrawer>
 
-      <ConfirmDialog />
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

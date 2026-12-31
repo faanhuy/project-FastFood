@@ -2,55 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Launch Inventory Service",
-            "type": "coreclr",
-            "request": "launch",
-            "preLaunchTask": "prepare-inventory",
-            "program": "${workspaceFolder}/src/Services/Inventory/SmartShop.Inventory.API/bin/Debug/net8.0/SmartShop.Inventory.API.dll",
-            "args": [],
-            "cwd": "${workspaceFolder}/src/Services/Inventory/SmartShop.Inventory.API",
-            "launchSettingsProfile": "http",
-            "stopAtEntry": false,
-            "justMyCode": true,
-            "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development"
-            }
-        },
-        {
-            "name": "Launch Notification Service",
-            "type": "coreclr",
-            "request": "launch",
-            "preLaunchTask": "prepare-notification",
-            "program": "${workspaceFolder}/src/Services/Notification/SmartShop.Notification.API/bin/Debug/net8.0/SmartShop.Notification.API.dll",
-            "args": [],
-            "cwd": "${workspaceFolder}/src/Services/Notification/SmartShop.Notification.API",
-            "launchSettingsProfile": "http",
-            "stopAtEntry": false,
-            "justMyCode": true,
-            "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development"
-            }
-        },
-        {
-            "name": "Launch SmartShop Gateway",
-            "type": "coreclr",
-            "request": "launch",
-            "preLaunchTask": "build-gateway",
-            "program": "${workspaceFolder}/src/SmartShop.Gateway/bin/Debug/net8.0/SmartShop.Gateway.dll",
-            "args": [],
-            "cwd": "${workspaceFolder}/src/SmartShop.Gateway",
-            "launchSettingsProfile": "http",
-            "stopAtEntry": false,
-            "justMyCode": true,
-            "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development",
-                // Khai báo URL tường minh (xem ghi chú ở Core): Gateway nghe http 5056, YARP reverse proxy route tới Core http://localhost:5284.
-                "ASPNETCORE_URLS": "http://localhost:5056"
-            }
-        },
-        {
-            // Dùng cho "Run Full Stack": bản Core KHÔNG tự mở trình duyệt mặc định (Swagger đã mở ở tab của Chrome debug bên dưới),
-            // nếu không sẽ có thêm 1 trình duyệt thứ hai.
+            // Core API + tự mở Swagger khi Core sẵn sàng.
             "name": "Launch SmartShop WebAPI (no browser)",
             "type": "coreclr",
             "request": "launch",
@@ -61,80 +13,33 @@
             "launchSettingsProfile": "https",
             "stopAtEntry": false,
             "justMyCode": true,
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+                "uriFormat": "%s/swagger"
+            },
             "exceptionOptions": [
                 {
                     "exceptionFilter": "all",
                     "breakMode": "never"
                 },
                 {
-                    // UnauthorizedException/NotFound... được ExceptionHandlingMiddleware bắt → trả lỗi HTTP hợp lệ.
-                    // Chúng đi xuyên MediatR (ngoài "my code") nên bị Just-My-Code coi là user-unhandled → tắt để debugger không dừng.
                     "exceptionFilter": "user-unhandled",
                     "breakMode": "never"
                 }
             ],
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
-                // Khai báo URL tường minh: debugger không phải lúc nào cũng áp applicationUrl của launchSettingsProfile,
-                // khi đó Core chỉ nghe http 5284 → FE (VITE_API_URL=https://localhost:7046) và wait-for-core (chờ cổng 7046) đều hỏng.
                 "ASPNETCORE_URLS": "https://localhost:7046;http://localhost:5284"
             }
         },
         {
-            "name": "Launch Delivery Service",
-            "type": "coreclr",
-            "request": "launch",
-            "preLaunchTask": "prepare-delivery",
-            "program": "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API/bin/Debug/net8.0/SmartShop.Delivery.API.dll",
-            "args": [],
-            "cwd": "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API",
-            "stopAtEntry": false,
-            "justMyCode": true,
-            "exceptionOptions": [
-                {
-                    "exceptionFilter": "all",
-                    "breakMode": "never"
-                },
-                {
-                    // Conflict/NotFound được ExceptionHandlingMiddleware bắt → trả HTTP hợp lệ.
-                    "exceptionFilter": "user-unhandled",
-                    "breakMode": "never"
-                }
-            ],
-            "env": {
-                "ASPNETCORE_ENVIRONMENT": "Development",
-                // 5292 thay vì 5291: container delivery-service (docker compose) thường giữ 5291.
-                // Vẫn nên dừng container trước khi debug để không chia sẻ Kafka consumer group
-                // (prepare-delivery cố gắng làm việc đó; Docker lỗi thì task bỏ qua và vẫn launch).
-                "ASPNETCORE_URLS": "http://localhost:5292",
-                // Dùng chung key dev với Core để token đăng nhập từ Core debug được chấp nhận.
-                "Jwt__Key": "SmartShop-Dev-Secret-Key-2026-MinLength32Chars!",
-                "Jwt__Issuer": "SmartShop",
-                "Jwt__Audience": "SmartShopClients"
-            }
-        },
-        {
-            // Driver PWA (smartshop-driver) chạy cổng 5174, tách khỏi frontend khách/admin 5173.
-            "name": "Debug Driver Web",
-            "type": "chrome",
-            "request": "launch",
-            "preLaunchTask": "start-driver-react",
-            "url": "http://localhost:5174",
-            "webRoot": "${workspaceFolder}/smartshop-driver",
-            "timeout": 30000,
-            "sourceMapPathOverrides": {
-                "/@fs/*": "/*"
-            }
-        },
-        {
-            // 1 cửa sổ Chrome debug, 2 tab: frontend (url) + Swagger của Core (runtimeArgs). Chờ Core nghe cổng 7046 rồi mới
-            // mở để tab Swagger không bị "connection refused".
+            // Chrome debug cho FE (5173). Swagger được mở tự động bởi Core launch (serverReadyAction).
             "name": "Debug React Frontend + Swagger",
             "type": "chrome",
             "request": "launch",
             "preLaunchTask": "wait-for-core",
             "url": "http://localhost:5173",
-            "runtimeArgs": ["https://localhost:7046/swagger"],
             "webRoot": "${workspaceFolder}/smartshop-frontend",
             "timeout": 30000,
             "sourceMapPathOverrides": {
@@ -144,39 +49,13 @@
     ],
     "compounds": [
         {
-            "name": "Run Backend (Core + Inventory + Notification)",
-            "configurations": ["Launch Inventory Service", "Launch Notification Service", "Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway"],
-            "preLaunchTask": "prepare-backend",
-            "stopAll": true
-        },
-        {
-            "name": "Run Full Stack (BE + FE)",
-            "configurations": ["Launch Inventory Service", "Launch Notification Service", "Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway", "Debug React Frontend + Swagger"],
-            "preLaunchTask": "prepare-fullstack",
-            "stopAll": true
-        },
-        {
-            // Chỉ Core + FE, không chạy Inventory/Notification — các luồng gọi gRPC Inventory hoặc cần Kafka sẽ lỗi.
+            // Chỉ chạy Core + FE. Các service khác (Gateway/Inventory/Notification/Delivery) không chạy.
             "name": "Run Core + FE",
-            "configurations": ["Launch SmartShop WebAPI (no browser)", "Launch SmartShop Gateway", "Debug React Frontend + Swagger"],
-            "preLaunchTask": "prepare-core-fe",
-            "stopAll": true
-        },
-        {
-            // Full cụm giao hàng: Core + Gateway + Delivery + FE khách/admin + driver app.
-            // prepare-fullstack build BE, bật hạ tầng và chạy Vite FE 5173; các config con tự chạy
-            // prepare-delivery (dừng container delivery, bật Postgres/Kafka) và start-driver-react.
-            "name": "Run Delivery + Driver App",
             "configurations": [
-                "Launch Inventory Service",
-                "Launch Notification Service",
                 "Launch SmartShop WebAPI (no browser)",
-                "Launch SmartShop Gateway",
-                "Launch Delivery Service",
-                "Debug React Frontend + Swagger",
-                "Debug Driver Web"
+                "Debug React Frontend + Swagger"
             ],
-            "preLaunchTask": "prepare-fullstack",
+            "preLaunchTask": "prepare-core-fe",
             "stopAll": true
         }
     ]

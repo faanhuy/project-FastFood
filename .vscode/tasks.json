@@ -14,110 +14,7 @@
             "problemMatcher": "$msCompile"
         },
         {
-            "label": "build-inventory",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "build",
-                "${workspaceFolder}/src/Services/Inventory/SmartShop.Inventory.API/SmartShop.Inventory.API.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary"
-            ],
-            "problemMatcher": "$msCompile"
-        },
-        {
-            // Container inventory-service (docker compose) chiếm cổng 5290 và cùng Kafka consumer group
-            // với bản chạy local → phải dừng trước khi debug. Chưa có container thì lệnh này vẫn thành công.
-            // Chỉ gọi docker khi container thật sự đang chạy: `docker compose stop` từng treo vô hạn trong terminal
-            // của VS Code dù container đã dừng sẵn, làm F5 đứng ở bước này.
-            "label": "inventory-stop-container",
-            "command": "powershell",
-            "type": "process",
-            "args": [
-                "-NoProfile",
-                "-Command",
-                "$id = docker ps -q --filter 'name=^smartshop-inventory$'; if ($id) { docker stop $id | Out-Null }; exit 0"
-            ],
-            "problemMatcher": []
-        },
-        {
-            // Postgres (5433) + Kafka (9092) mà appsettings.Development.json của Inventory trỏ tới. Idempotent.
-            "label": "inventory-infra-up",
-            "command": "docker",
-            "type": "process",
-            // --progress plain: bỏ giao diện tiến trình tương tác của compose (dễ kẹt khi chạy trong terminal task)
-            "args": ["compose", "--progress", "plain", "up", "-d", "--wait", "postgres-inventory", "kafka"],
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        },
-        {
-            "label": "prepare-inventory",
-            "dependsOrder": "sequence",
-            "dependsOn": ["inventory-stop-container", "inventory-infra-up", "build-inventory"],
-            "problemMatcher": []
-        },
-        {
-            "label": "build-notification",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "build",
-                "${workspaceFolder}/src/Services/Notification/SmartShop.Notification.API/SmartShop.Notification.API.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary"
-            ],
-            "problemMatcher": "$msCompile"
-        },
-        {
-            // Gateway (YARP) không có project reference dùng chung nên build độc lập, không lo khóa obj/.
-            "label": "build-gateway",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "build",
-                "${workspaceFolder}/src/SmartShop.Gateway/SmartShop.Gateway.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary"
-            ],
-            "problemMatcher": "$msCompile"
-        },
-        {
-            // Container notification-service (docker compose) không map port ra host nhưng dùng chung Kafka
-            // consumer group "notification-service" với bản local → 2 instance cùng lúc sẽ chia sẻ partition
-            // thay vì trùng lặp, dễ gây hiểu nhầm khi debug. Dừng container trước khi F5.
-            "label": "notification-stop-container",
-            "command": "powershell",
-            "type": "process",
-            "args": [
-                "-NoProfile",
-                "-Command",
-                "$id = docker ps -q --filter 'name=^smartshop-notification$'; if ($id) { docker stop $id | Out-Null }; exit 0"
-            ],
-            "problemMatcher": []
-        },
-        {
-            "label": "prepare-notification",
-            "dependsOrder": "sequence",
-            "dependsOn": ["notification-stop-container", "build-notification"],
-            "problemMatcher": []
-        },
-        {
-            // Core cần SQL Server local (Server=localhost). Service đã cài mà đang dừng thì dừng F5 ngay với thông báo
-            // rõ ràng, thay vì để Core khởi động rồi văng lỗi kết nối DB. Máy không cài SQL Server local thì bỏ qua.
-            "label": "check-sqlserver",
-            "command": "powershell",
-            "type": "process",
-            "args": [
-                "-NoProfile",
-                "-Command",
-                "$s = Get-Service MSSQLSERVER -ErrorAction SilentlyContinue; if ($s -and $s.Status -ne 'Running') { Write-Error 'SQL Server (MSSQLSERVER) chua chay. Mo PowerShell bang Run as administrator va chay: net start MSSQLSERVER'; exit 1 }"
-            ],
-            "problemMatcher": []
-        },
-        {
-            // Các phiên debug của compound khởi chạy song song, nên Chrome phải tự chờ Core nghe cổng HTTPS (7046)
-            // trước khi mở tab Swagger. Quá 300 giây Core vẫn chưa lên thì báo lỗi thay vì chờ mãi
-            // (build + migrate + seed lần đầu có thể lâu hơn 120 giây).
+            // Chờ Core nghe cổng HTTPS 7046 trước khi mở tab Swagger.
             "label": "wait-for-core",
             "command": "powershell",
             "type": "process",
@@ -125,48 +22,6 @@
                 "-NoProfile",
                 "-Command",
                 "$deadline = (Get-Date).AddSeconds(300); while ((Get-Date) -lt $deadline) { if (Get-NetTCPConnection -LocalPort 7046 -State Listen -ErrorAction SilentlyContinue) { exit 0 }; Start-Sleep -Milliseconds 500 }; Write-Error 'Core (cong 7046) chua san sang sau 300 giay'; exit 1"
-            ],
-            "problemMatcher": []
-        },
-        {
-            // Build tuần tự (2 project cùng tham chiếu SmartShop.Contracts, build song song dễ khóa file obj/).
-            "label": "prepare-backend",
-            "dependsOrder": "sequence",
-            "dependsOn": ["check-sqlserver", "prepare-inventory", "prepare-notification", "build-webapi", "build-gateway"],
-            "problemMatcher": []
-        },
-        {
-            "label": "prepare-fullstack",
-            "dependsOrder": "sequence",
-            "dependsOn": ["prepare-backend", "start-react"],
-            "problemMatcher": []
-        },
-        {
-            "label": "prepare-core-fe",
-            "dependsOrder": "sequence",
-            "dependsOn": ["check-sqlserver", "build-webapi", "build-gateway", "start-react"],
-            "problemMatcher": []
-        },
-        {
-            "label": "watch-webapi",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "watch",
-                "--project",
-                "${workspaceFolder}/src/SmartShop.WebAPI/SmartShop.WebAPI.csproj"
-            ],
-            "problemMatcher": "$msCompile",
-            "isBackground": true
-        },
-        {
-            "label": "launch-chrome-debug",
-            "type": "shell",
-            "command": "Start-Process",
-            "args": [
-                "'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'",
-                "-ArgumentList",
-                "'--remote-debugging-port=9222 --user-data-dir=$env:TEMP\\smartshop-chrome-debug http://localhost:5173'"
             ],
             "problemMatcher": []
         },
@@ -193,67 +48,11 @@
             }
         },
         {
-            "label": "build-delivery",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "build",
-                "${workspaceFolder}/src/Services/Delivery/SmartShop.Delivery.API/SmartShop.Delivery.API.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary"
-            ],
-            "problemMatcher": "$msCompile"
-        },
-        {
-            // Container delivery-service chiếm cổng 5291 và dùng chung consumer group "delivery-service"
-            // với bản chạy local → phải dừng trước khi debug. Chưa có container thì lệnh vẫn thành công.
-            "label": "delivery-stop-container",
-            "command": "powershell",
-            "type": "process",
-            "args": [
-                "-NoProfile",
-                "-Command",
-                "$id = docker ps -q --filter 'name=^smartshop-delivery$'; if ($id) { docker stop $id | Out-Null }; exit 0"
-            ],
-            "problemMatcher": []
-        },
-        {
-            // Postgres (5434) + Kafka (9092) mà appsettings.Development.json của Delivery trỏ tới. Idempotent.
-            "label": "delivery-infra-up",
-            "command": "docker",
-            "type": "process",
-            "args": ["compose", "--progress", "plain", "up", "-d", "--wait", "postgres-delivery", "kafka"],
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        },
-        {
-            "label": "prepare-delivery",
+            // Chỉ chuẩn bị Core + FE. Không chạy service khác.
+            "label": "prepare-core-fe",
             "dependsOrder": "sequence",
-            "dependsOn": ["delivery-stop-container", "delivery-infra-up", "build-delivery"],
+            "dependsOn": ["build-webapi", "start-react"],
             "problemMatcher": []
-        },
-        {
-            // Driver PWA chạy song song với frontend chính (5174 vs 5173).
-            "label": "start-driver-react",
-            "type": "shell",
-            "command": "npm run dev",
-            "options": {
-                "cwd": "${workspaceFolder}/smartshop-driver"
-            },
-            "isBackground": true,
-            "problemMatcher": {
-                "pattern": {
-                    "regexp": ".",
-                    "file": 1,
-                    "location": 2,
-                    "message": 3
-                },
-                "background": {
-                    "activeOnStart": true,
-                    "beginsPattern": "VITE",
-                    "endsPattern": "ready in|Local"
-                }
-            }
         }
     ]
 }

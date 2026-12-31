@@ -4,7 +4,6 @@ import { Toaster } from 'react-hot-toast';
 import router from './router';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import GlobalSignalR from './components/GlobalSignalR';
-import ChatWidget from './components/ChatWidget';
 import { InstallPrompt } from './components/InstallPrompt';
 import { bootstrapAuth } from './services/api';
 import i18n from './i18n';
@@ -33,7 +32,6 @@ export default function App() {
       <ErrorBoundary>
         <RouterProvider router={router} />
       </ErrorBoundary>
-      <ChatWidget />
       <InstallPrompt />
       <Toaster position="top-right" toastOptions={{ duration: 3000 }} />
     </>

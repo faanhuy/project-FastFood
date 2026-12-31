@@ -1,9 +1,10 @@
 import { useState, useCallback, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { authService } from '../services/authService';
 import { getApiErrors } from '../utils/errorHandler';
 import AuthPageLayout from '../components/AuthPageLayout';
+import AuthTabs from '../components/AuthTabs';
 
 type SubmitState = 'idle' | 'loading' | 'success';
 
@@ -95,11 +96,7 @@ export default function RegisterPage() {
   return (
     <AuthPageLayout>
       <div className="lp-card">
-        <div className="lp-h-row lp-reveal lp-d3">
-          <h2>{t('createAccount')}</h2>
-          <span className="lp-wave">✨</span>
-        </div>
-        <p className="lp-lede lp-reveal lp-d3">{t('registerSubtitle')}</p>
+        <AuthTabs active="register" />
 
         {errors.length > 0 && (
           <div className="lp-error lp-reveal lp-d3" style={{ marginTop: 20 }}>
@@ -164,11 +161,12 @@ export default function RegisterPage() {
             </span>
           </button>
 
-          <p className="lp-signup lp-reveal lp-d8">
-            {t('hasAccount')}{' '}
-            <Link to="/login">{t('login')}</Link>
-          </p>
         </form>
+
+        <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-amber-200/70 bg-amber-50 px-2.5 py-1.5 text-center text-[11px] text-amber-800 sm:mt-5 sm:px-3 sm:py-2 sm:text-xs">
+          <span aria-hidden="true">🎁</span>
+          <span>{t('memberPerk')}</span>
+        </div>
       </div>
     </AuthPageLayout>
   );

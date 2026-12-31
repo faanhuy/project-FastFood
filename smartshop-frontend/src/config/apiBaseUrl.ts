@@ -8,4 +8,4 @@
  */
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL?.trim() ||
-  (import.meta.env.PROD ? '/api' : 'https://localhost:7046/api');
+  '/api';

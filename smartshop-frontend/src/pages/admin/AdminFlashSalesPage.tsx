@@ -2,7 +2,14 @@ import { useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { FiPlus, FiX, FiCheck, FiAlertCircle, FiEye, FiEdit2 } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import {
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminSelect,
+  FormField,
+  useAdminConfirm,
+  type AdminSelectOption,
+} from '../../components/admin/ui';
 import { flashSaleService } from '../../services/flashSaleService';
 import { productService } from '../../services/productService';
 import { sizeService } from '../../services/sizeService';
@@ -38,6 +45,9 @@ const EMPTY_FORM: FlashSaleFormState = {
   items: [],
 };
 
+const FIELD_CLS =
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30';
+
 function toInputValue(iso: string) {
   if (!iso) return '';
   return iso.slice(0, 16);
@@ -62,7 +72,9 @@ export default function AdminFlashSalesPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FlashSaleFormState>(EMPTY_FORM);
+  const [initialForm, setInitialForm] = useState<FlashSaleFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<ProductDto[]>([]);
   const [itemSizes, setItemSizes] = useState<Record<number, ProductSize[]>>({});
@@ -115,6 +127,7 @@ export default function AdminFlashSalesPage() {
   const openCreate = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setInitialForm(EMPTY_FORM);
     setItemSizes({});
     setItemSearches({});
     setActiveDropdown(null);
@@ -124,7 +137,7 @@ export default function AdminFlashSalesPage() {
 
   const openEdit = async (fs: FlashSaleDto) => {
     setEditingId(fs.id);
-    setForm({
+    const next: FlashSaleFormState = {
       name: fs.name,
       startAt: fs.startAt,
       endAt: fs.endAt,
@@ -134,7 +147,9 @@ export default function AdminFlashSalesPage() {
         salePrice: String(it.salePrice),
         stockLimit: String(it.stockLimit),
       })),
-    });
+    };
+    setForm(next);
+    setInitialForm(next);
     const sizesMap: Record<number, ProductSize[]> = {};
     await Promise.all(
       fs.items.map(async (it, i) => {
@@ -192,43 +207,67 @@ export default function AdminFlashSalesPage() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(t('flashSaleDeleteConfirm', { name }))) return;
-    try {
-      await flashSaleService.delete(id);
-      toast.success(tToast('flashSaleDeleted'));
-      await load();
-    } catch {
-      toast.error(tToast('flashSaleDeleteFailed'));
-    }
+  const handleDelete = (id: string, name: string) => {
+    confirm({
+      title: t('delete'),
+      message: t('flashSaleDeleteConfirm', { name }),
+      variant: 'danger',
+      confirmLabel: t('delete'),
+      cancelLabel: t('common:cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        try {
+          await flashSaleService.delete(id);
+          toast.success(tToast('flashSaleDeleted'));
+          await load();
+        } catch {
+          toast.error(tToast('flashSaleDeleteFailed'));
+        }
+      },
+    });
   };
 
-  const handleSubmitForApproval = async (id: string) => {
-    if (!confirm(t('flashSaleConfirmSubmit'))) return;
-    setActionLoading(id);
-    try {
-      await flashSaleService.submitForApproval(id);
-      toast.success(tToast('flashSaleSubmitted'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, tToast('flashSaleSubmitFailed')));
-    } finally {
-      setActionLoading(null);
-    }
+  const handleSubmitForApproval = (id: string) => {
+    confirm({
+      title: t('flashSaleSubmitForApproval'),
+      message: t('flashSaleConfirmSubmit'),
+      variant: 'warning',
+      confirmLabel: t('flashSaleSubmitForApproval'),
+      cancelLabel: t('common:cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        setActionLoading(id);
+        try {
+          await flashSaleService.submitForApproval(id);
+          toast.success(tToast('flashSaleSubmitted'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, tToast('flashSaleSubmitFailed')));
+        } finally {
+          setActionLoading(null);
+        }
+      },
+    });
   };
 
-  const handleApprove = async (id: string) => {
-    if (!confirm(t('flashSaleConfirmApprove'))) return;
-    setActionLoading(id);
-    try {
-      await flashSaleService.approve(id);
-      toast.success(tToast('flashSaleApproved'));
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err, tToast('flashSaleApproveFailed')));
-    } finally {
-      setActionLoading(null);
-    }
+  const handleApprove = (id: string) => {
+    confirm({
+      title: t('flashSaleApprove'),
+      message: t('flashSaleConfirmApprove'),
+      variant: 'info',
+      confirmLabel: t('flashSaleApprove'),
+      cancelLabel: t('common:cancel', { ns: 'common' }),
+      onConfirm: async () => {
+        setActionLoading(id);
+        try {
+          await flashSaleService.approve(id);
+          toast.success(tToast('flashSaleApproved'));
+          await load();
+        } catch (err) {
+          toast.error(getApiError(err, tToast('flashSaleApproveFailed')));
+        } finally {
+          setActionLoading(null);
+        }
+      },
+    });
   };
 
   const handleRejectClick = (id: string) => {
@@ -331,78 +370,83 @@ export default function AdminFlashSalesPage() {
     return { label: t('flashSaleStatusExpired'), dot: 'bg-gray-300' };
   };
 
+  const statusFilterOptions: AdminSelectOption[] = [
+    { value: 'Draft', label: t('flashSaleStatusDraft') },
+    { value: 'PendingApproval', label: t('flashSaleStatusPending') },
+    { value: 'Approved', label: t('flashSaleStatusApproved') },
+    { value: 'Rejected', label: t('flashSaleStatusRejected') },
+  ];
+
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
+
   return (
-    <AdminLayout title={t('manageFlashSales')}>
+    <AdminPageLayout
+      title={t('manageFlashSales')}
+      onRefresh={() => void load(page)}
+      actions={
+        <button
+          onClick={openCreate}
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
+        >
+          <FiPlus size={15} aria-hidden /> {t('createFlashSale')}
+        </button>
+      }
+    >
       <div className="space-y-4">
         {/* Toolbar */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <p className="text-sm text-gray-500">{t('flashSaleItemCount', { count: flashSales.length })}</p>
-          <div className="flex items-center gap-2 ml-auto">
-            <select
-              value={statusFilter || ''}
-              onChange={(e) => { setStatusFilter(e.target.value || null); setPage(1); }}
-              className="text-sm border rounded-lg px-3 py-2 text-gray-600 hover:border-gray-400"
-            >
-              <option value="">{t('flashSaleFilterStatus')}</option>
-              <option value="Draft">{t('flashSaleStatusDraft')}</option>
-              <option value="PendingApproval">{t('flashSaleStatusPending')}</option>
-              <option value="Approved">{t('flashSaleStatusApproved')}</option>
-              <option value="Rejected">{t('flashSaleStatusRejected')}</option>
-            </select>
-            <button
-              onClick={openCreate}
-              className="flex items-center gap-2 bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-rose-700"
-            >
-              <FiPlus size={15} /> {t('createFlashSale')}
-            </button>
+          <div className="ml-auto flex items-center gap-2">
+            <AdminSelect
+              options={statusFilterOptions}
+              value={statusFilter}
+              onChange={(value) => { setStatusFilter(value); setPage(1); }}
+              placeholder={t('flashSaleFilterStatus')}
+              searchable={false}
+              clearable
+              className="w-56"
+            />
           </div>
         </div>
 
-        {/* Create/Edit Modal */}
-        {showModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl">
-              <div className="flex items-center justify-between px-5 py-4 border-b">
-                <h2 className="font-semibold text-gray-800">
-                  {editingId ? t('edit') : t('createFlashSale')}
-                </h2>
-                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <FiX size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleSave} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-                <div>
-                  <label className="text-xs font-medium text-gray-600">{t('flashSaleNameLabel')} *</label>
+        {/* Create/Edit Drawer */}
+        <AdminFormDrawer
+          open={showModal}
+          onClose={() => setShowModal(false)}
+          onSubmit={handleSave}
+          title={editingId ? t('edit') : t('createFlashSale')}
+          saving={saving}
+          submitLabel={editingId ? t('common:update', { ns: 'common' }) : t('createFlashSale')}
+          cancelLabel={t('common:cancel', { ns: 'common' })}
+          error={formError}
+          isDirty={isDirty}
+          widthClass="max-w-2xl"
+        >
+                <FormField label={t('flashSaleNameLabel')} required>
                   <input
-                    className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                    className={FIELD_CLS}
                     value={form.name}
                     onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    required
                   />
-                </div>
+                </FormField>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-gray-600">{t('flashSaleStartLabel')} *</label>
+                  <FormField label={t('flashSaleStartLabel')} required>
                     <input
                       type="datetime-local"
-                      className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                      className={FIELD_CLS}
                       value={toInputValue(form.startAt)}
                       onChange={(e) => setForm((f) => ({ ...f, startAt: e.target.value }))}
-                      required
                     />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-600">{t('flashSaleEndLabel')} *</label>
+                  </FormField>
+                  <FormField label={t('flashSaleEndLabel')} required>
                     <input
                       type="datetime-local"
-                      className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                      className={FIELD_CLS}
                       value={toInputValue(form.endAt)}
                       onChange={(e) => setForm((f) => ({ ...f, endAt: e.target.value }))}
-                      required
                     />
-                  </div>
+                  </FormField>
                 </div>
 
                 {/* Items */}
@@ -514,16 +558,16 @@ export default function AdminFlashSalesPage() {
 
                               <div className="flex flex-col gap-2 mb-2">
                                 {selectedProduct?.hasSizes && (
-                                  <select
-                                    className="flex-1 border rounded px-2.5 py-1.5 text-xs bg-white"
-                                    value={item.sizeId ?? ''}
-                                    onChange={(e) => updateItem(i, 'sizeId', e.target.value || null)}
-                                  >
-                                    <option value="">{t('flashSaleSelectSize')}</option>
-                                    {(itemSizes[i] ?? []).map((s) => (
-                                      <option key={s.id} value={s.id}>{s.sizeLabel}</option>
-                                    ))}
-                                  </select>
+                                  <AdminSelect
+                                    options={(itemSizes[i] ?? []).map((s) => ({
+                                      value: s.id,
+                                      label: s.sizeLabel,
+                                    }))}
+                                    value={item.sizeId}
+                                    onChange={(value) => updateItem(i, 'sizeId', value)}
+                                    placeholder={t('flashSaleSelectSize')}
+                                    searchable={false}
+                                  />
                                 )}
                                 <div className="grid grid-cols-2 gap-2">
                                   <div>
@@ -533,7 +577,6 @@ export default function AdminFlashSalesPage() {
                                       className="w-full border rounded px-2.5 py-1.5 text-xs bg-white"
                                       value={item.salePrice}
                                       onChange={(e) => updateItem(i, 'salePrice', e.target.value)}
-                                      required
                                     />
                                   </div>
                                   <div>
@@ -543,7 +586,6 @@ export default function AdminFlashSalesPage() {
                                       className="w-full border rounded px-2.5 py-1.5 text-xs bg-white"
                                       value={item.stockLimit}
                                       onChange={(e) => updateItem(i, 'stockLimit', e.target.value)}
-                                      required
                                     />
                                   </div>
                                 </div>
@@ -564,31 +606,10 @@ export default function AdminFlashSalesPage() {
                   </div>
                 </div>
 
-                {formError && <p className="text-sm text-red-500">{formError}</p>}
                 <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                   {t('flashSalePriceNote')}
                 </p>
-              </form>
-
-              <div className="px-5 py-3 border-t flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-sm rounded-lg border text-gray-600 hover:bg-gray-50"
-                >
-                  {t('common:cancel', { ns: 'common' })}
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="px-4 py-2 text-sm rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  {saving ? t('common:saving', { ns: 'common' }) : editingId ? t('common:update', { ns: 'common' }) : t('createFlashSale')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        </AdminFormDrawer>
 
         {/* Detail Modal */}
         {detailFlashSale && (
@@ -896,6 +917,7 @@ export default function AdminFlashSalesPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
+      {confirmDialog}
+    </AdminPageLayout>
   );
 }

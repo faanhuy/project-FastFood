@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { FiEdit2, FiPlus, FiX } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
 import { storeService } from '../../services/storeService';
+import { getApiError } from '../../utils/errorHandler';
 import type { AdminStore as Store, CreateStoreRequest, UpdateStoreRequest } from '../../types/store';
 import { AddressSelector, type AddressSelection } from '@/components/AddressSelector';
+import {
+  AdminDataTable,
+  AdminFormDrawer,
+  AdminPageLayout,
+  AdminRowActions,
+  FormField,
+  type AdminTableColumn,
+} from '../../components/admin/ui';
 
-// ─── Modal form state ─────────────────────────────────────────────────────────
+const FIELD_CLS =
+  'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/30';
 
 interface FormState {
   name: string;
@@ -33,17 +41,15 @@ const EMPTY_FORM: FormState = {
   street: '',
 };
 
-// ─── Main Page ────────────────────────────────────────────────────────────────
-
 export default function AdminStoresPage() {
   const { t } = useTranslation(['admin', 'common', 'toast']);
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -63,13 +69,13 @@ export default function AdminStoresPage() {
   const openCreateModal = () => {
     setEditingStore(null);
     setForm(EMPTY_FORM);
+    setInitialForm(EMPTY_FORM);
     setErrors({});
     setModalOpen(true);
   };
 
   const openEditModal = (store: Store) => {
-    setEditingStore(store);
-    setForm({
+    const initial: FormState = {
       name: store.name,
       phone: store.phone,
       isActive: store.isActive ?? true,
@@ -78,7 +84,10 @@ export default function AdminStoresPage() {
       provinceName: store.provinceName,
       wardName: store.wardName,
       street: store.street ?? '',
-    });
+    };
+    setEditingStore(store);
+    setForm(initial);
+    setInitialForm(initial);
     setErrors({});
     setModalOpen(true);
   };
@@ -87,6 +96,7 @@ export default function AdminStoresPage() {
     setModalOpen(false);
     setEditingStore(null);
     setForm(EMPTY_FORM);
+    setInitialForm(EMPTY_FORM);
     setErrors({});
   };
 
@@ -116,7 +126,8 @@ export default function AdminStoresPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event?: React.FormEvent) => {
+    event?.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
     const address = buildAddressString();
@@ -151,8 +162,8 @@ export default function AdminStoresPage() {
       }
       closeModal();
       loadStores();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? t('error', { ns: 'common' }));
+    } catch (error: unknown) {
+      toast.error(getApiError(error, t('error', { ns: 'common' })));
     } finally {
       setSubmitting(false);
     }
@@ -165,182 +176,153 @@ export default function AdminStoresPage() {
     return store.address;
   };
 
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initialForm);
+
+  const columns: AdminTableColumn<Store>[] = [
+    {
+      key: 'name',
+      header: t('storeNameLabel'),
+      filterType: 'text',
+      filterValue: (store) => store.name,
+      render: (store) => <span className="font-medium text-gray-800">{store.name}</span>,
+    },
+    {
+      key: 'address',
+      header: t('storeAddressLabel'),
+      filterType: 'text',
+      filterValue: (store) => displayAddress(store),
+      render: (store) => <span className="text-gray-600">{displayAddress(store)}</span>,
+    },
+    {
+      key: 'phone',
+      header: t('storePhoneLabel'),
+      filterType: 'text',
+      filterValue: (store) => store.phone,
+      render: (store) => <span className="text-gray-600">{store.phone}</span>,
+    },
+    {
+      key: 'status',
+      header: t('status'),
+      align: 'center',
+      headerClassName: 'text-center',
+      className: 'text-center',
+      filterType: 'select',
+      filterOptions: [
+        { value: 'true', label: t('active') },
+        { value: 'false', label: t('inactive') },
+      ],
+      filterValue: (store) => String(store.isActive !== false),
+      render: (store) => (
+        <span
+          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
+            store.isActive !== false
+              ? 'bg-green-100 text-green-700'
+              : 'bg-gray-100 text-gray-500'
+          }`}
+        >
+          {store.isActive !== false ? t('active') : t('inactive')}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('actions'),
+      align: 'right',
+      headerClassName: 'text-right',
+      className: 'text-right whitespace-nowrap',
+      render: (store) => (
+        <AdminRowActions
+          actions={[
+            { label: t('edit'), onClick: () => openEditModal(store), variant: 'edit' },
+          ]}
+        />
+      ),
+    },
+  ];
+
   return (
-    <AdminLayout title={t('manageStores')}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-semibold text-gray-800">{t('storeListTitle')}</h2>
+    <AdminPageLayout
+      title={t('manageStores')}
+      actions={
         <button
           onClick={openCreateModal}
-          className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+          className="inline-flex h-10 items-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
         >
-          <FiPlus size={15} />
-          {t('addStore')}
+          + {t('addStore')}
         </button>
-      </div>
+      }
+    >
+      <AdminDataTable
+        columns={columns}
+        data={stores}
+        getRowId={(store) => store.id}
+        isLoading={loading}
+        emptyState={{
+          title: t('storeNoData'),
+          description: t('emptyTableHint'),
+          actionLabel: t('addStore'),
+          onAction: openCreateModal,
+        }}
+      />
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        {loading ? (
-          <div className="p-8 text-center text-gray-400 text-sm">{t('loading', { ns: 'common' })}</div>
-        ) : stores.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-sm">{t('storeNoData')}</div>
-        ) : (
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b bg-gray-50">
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('storeNameLabel')}</th>
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('storeAddressLabel')}</th>
-                <th className="text-left px-5 py-3 font-semibold text-gray-600">{t('storePhoneLabel')}</th>
-                <th className="text-center px-5 py-3 font-semibold text-gray-600">{t('status')}</th>
-                <th className="text-right px-5 py-3 font-semibold text-gray-600">{t('actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {stores.map((store) => (
-                <tr key={store.id} className="hover:bg-gray-50">
-                  <td className="px-5 py-3 font-medium text-gray-800">{store.name}</td>
-                  <td className="px-5 py-3 text-gray-600">{displayAddress(store)}</td>
-                  <td className="px-5 py-3 text-gray-600">{store.phone}</td>
-                  <td className="px-5 py-3 text-center">
-                    {store.isActive !== false ? (
-                      <span className="inline-block bg-green-100 text-green-700 text-xs px-2.5 py-0.5 rounded-full font-medium">
-                        {t('active')}
-                      </span>
-                    ) : (
-                      <span className="inline-block bg-gray-100 text-gray-500 text-xs px-2.5 py-0.5 rounded-full font-medium">
-                        {t('inactive')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <button
-                      onClick={() => openEditModal(store)}
-                      className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-rose-600 transition-colors"
-                      title={t('edit')}
-                    >
-                      <FiEdit2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <AdminFormDrawer
+        open={modalOpen}
+        onClose={closeModal}
+        onSubmit={handleSubmit}
+        title={editingStore ? t('editStore') : t('createStore')}
+        saving={submitting}
+        submitLabel={t('save', { ns: 'common' })}
+        isDirty={isDirty}
+        widthClass="max-w-lg"
+      >
+        <FormField label={t('storeNameLabel')} required error={errors.name}>
+          <input
+            type="text"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            placeholder={t('storeNamePlaceholder')}
+            className={`${FIELD_CLS} ${errors.name ? 'border-red-400' : ''}`}
+          />
+        </FormField>
 
-      {/* Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] flex flex-col">
-            {/* Modal header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b shrink-0">
-              <h3 className="text-base font-semibold text-gray-800">
-                {editingStore ? t('editStore') : t('createStore')}
-              </h3>
-              <button
-                onClick={closeModal}
-                disabled={submitting}
-                className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors disabled:opacity-50"
-              >
-                <FiX size={16} />
-              </button>
-            </div>
+        <FormField label={t('storePhoneLabel')} required error={errors.phone}>
+          <input
+            type="text"
+            value={form.phone}
+            onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+            placeholder={t('storePhonePlaceholder')}
+            className={`${FIELD_CLS} ${errors.phone ? 'border-red-400' : ''}`}
+          />
+        </FormField>
 
-            {/* Modal body */}
-            <div className="px-6 py-5 space-y-4 overflow-y-auto">
-              {/* Name */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('storeNameLabel')} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder={t('storeNamePlaceholder')}
-                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 ${
-                    errors.name ? 'border-red-400' : 'border-gray-300'
-                  }`}
-                />
-                {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name}</p>}
-              </div>
-
-              {/* Phone */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {t('storePhoneLabel')} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                  placeholder={t('storePhonePlaceholder')}
-                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 ${
-                    errors.phone ? 'border-red-400' : 'border-gray-300'
-                  }`}
-                />
-                {errors.phone && <p className="mt-1 text-xs text-red-500">{errors.phone}</p>}
-              </div>
-
-              {/* Address via AddressSelector */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  {t('storeAddressLabel')} <span className="text-red-500">*</span>
-                </label>
-                <div className="border border-gray-200 rounded-lg p-3">
-                  <AddressSelector
-                    value={{
-                      provinceId: form.provinceId,
-                      wardId: form.wardId,
-                      street: form.street,
-                    }}
-                    onChange={handleAddressSelection}
-                  />
-                </div>
-                {errors.address && <p className="mt-1 text-xs text-red-500">{errors.address}</p>}
-              </div>
-
-              {/* isActive toggle — edit mode only */}
-              {editingStore && (
-                <div className="flex items-center gap-3 pt-1">
-                  <input
-                    id="isActive"
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-                    className="h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-400"
-                  />
-                  <label htmlFor="isActive" className="text-sm font-medium text-gray-700 cursor-pointer">
-                    {t('active')}
-                  </label>
-                </div>
-              )}
-            </div>
-
-            {/* Modal footer */}
-            <div className="flex items-center justify-end gap-3 px-6 py-4 border-t shrink-0">
-              <button
-                onClick={closeModal}
-                disabled={submitting}
-                className="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {t('cancel', { ns: 'common' })}
-              </button>
-              <button
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors disabled:opacity-60 flex items-center gap-2"
-              >
-                {submitting && (
-                  <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                )}
-                {t('save')}
-              </button>
-            </div>
+        <FormField label={t('storeAddressLabel')} required error={errors.address}>
+          <div className="rounded-xl border border-gray-200 p-3">
+            <AddressSelector
+              value={{
+                provinceId: form.provinceId,
+                wardId: form.wardId,
+                street: form.street,
+              }}
+              onChange={handleAddressSelection}
+            />
           </div>
-        </div>
-      )}
-    </AdminLayout>
+        </FormField>
+
+        {editingStore && (
+          <div className="flex items-center gap-3 pt-1">
+            <input
+              id="isActive"
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+              className="h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-400"
+            />
+            <label htmlFor="isActive" className="cursor-pointer text-sm font-medium text-gray-700">
+              {t('active')}
+            </label>
+          </div>
+        )}
+      </AdminFormDrawer>
+    </AdminPageLayout>
   );
 }

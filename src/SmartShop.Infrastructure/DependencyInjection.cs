@@ -68,6 +68,7 @@ public static class DependencyInjection
         services.AddScoped<IAppSettingRepository, AppSettingRepository>();
         services.AddScoped<IFaqDocumentRepository, FaqDocumentRepository>();
         services.AddScoped<IChatSessionRepository, ChatSessionRepository>();
+        services.AddScoped<ISupportConversationRepository, SupportConversationRepository>();
         services.AddScoped<IChatbotService, ChatbotService>();
         services.AddScoped<IUserAddressRepository, UserAddressRepository>();
         services.AddScoped<IPaymentGateway, VNPayGateway>();

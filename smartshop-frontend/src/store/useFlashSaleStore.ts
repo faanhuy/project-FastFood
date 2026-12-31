@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { flashSaleService } from '../services/flashSaleService';
-import type { FlashSaleItemDto } from '../types/flashSale';
+import type { FlashSaleDto, FlashSaleItemDto } from '../types/flashSale';
 
 // Shared types for both maps
 export type FlashSaleMapEntry = FlashSaleItemDto & {
@@ -13,10 +13,14 @@ type FlashSaleProductMap = Record<string, FlashSaleMapEntry>;
 type FlashSaleItemMap = Record<string, FlashSaleItemDto & { remainingSeconds: number }>;
 
 interface FlashSaleState {
+  /** Danh sách chương trình flash sale đang chạy (dùng chung giữa các trang). */
+  sales: FlashSaleDto[];
   flashSaleMap: FlashSaleProductMap;
   flashSaleItemMap: FlashSaleItemMap;
   lastFetchMs: number | null;
   isFetching: boolean;
+  hasFetched: boolean;
+  fetchFailed: boolean;
   fetchIfStale: () => Promise<void>;
   expireItem: (productId: string, sizeId?: string) => void;
 }
@@ -24,10 +28,13 @@ interface FlashSaleState {
 const CACHE_TTL_MS = 30_000;
 
 export const useFlashSaleStore = create<FlashSaleState>((set, get) => ({
+  sales: [],
   flashSaleMap: {},
   flashSaleItemMap: {},
   lastFetchMs: null,
   isFetching: false,
+  hasFetched: false,
+  fetchFailed: false,
 
   fetchIfStale: async () => {
     const { lastFetchMs, isFetching } = get();
@@ -62,12 +69,16 @@ export const useFlashSaleStore = create<FlashSaleState>((set, get) => ({
       }
 
       set({
+        sales: result.items,
         flashSaleMap: byProduct,
         flashSaleItemMap: byItem,
         lastFetchMs: Date.now(),
+        hasFetched: true,
+        fetchFailed: false,
       });
     } catch {
       // silent fail — pages render normally without flash sale data
+      set({ fetchFailed: true, hasFetched: true });
     } finally {
       set({ isFetching: false });
     }

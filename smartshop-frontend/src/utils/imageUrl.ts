@@ -10,6 +10,10 @@ import { API_BASE_URL } from '../config/apiBaseUrl';
 
 const API_BASE = API_BASE_URL.replace(/\/api$/, ''); // "http://localhost:5284" (hoặc '' khi API_BASE_URL='/api' qua Vercel rewrite)
 
+// Dev dùng proxy /api nên API_BASE = '' — ảnh upload do backend phục vụ phải trỏ
+// thẳng tới backend. Asset local của frontend vẫn dùng path nội bộ.
+const IMAGE_BASE = API_BASE || (import.meta.env.DEV ? 'https://localhost:7046' : '');
+
 export function getImageUrl(path?: string | null): string {
   if (!path) return '/images/products/default.svg';
 
@@ -26,9 +30,9 @@ export function getImageUrl(path?: string | null): string {
   if (normalizedPath.startsWith('/images/') || normalizedPath.startsWith('images/')) {
     const imagePath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
     // Ảnh upload do backend phục vụ (wwwroot/images), không nằm trong dist trên Vercel.
-    return `${API_BASE}${imagePath}`;
+    return `${IMAGE_BASE}${imagePath}`;
   }
 
   const backendRelativePath = `/${normalizedPath.replace(/^\.?\/+/, '')}`;
-  return `${API_BASE}${backendRelativePath}`;
+  return `${IMAGE_BASE}${backendRelativePath}`;
 }

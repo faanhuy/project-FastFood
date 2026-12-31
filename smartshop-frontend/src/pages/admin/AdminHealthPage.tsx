@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { FiRefreshCw, FiToggleRight, FiActivity } from 'react-icons/fi';
-import AdminLayout from '../../components/AdminLayout';
+import { FiToggleRight, FiActivity } from 'react-icons/fi';
+import { AdminPageLayout } from '../../components/admin/ui';
 import api from '../../services/api';
 
 interface HealthCheckEntry {
@@ -30,17 +30,17 @@ export default function AdminHealthPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(false);
 
-  const loadHealth = async () => {
+  const loadHealth = useCallback(async () => {
     try {
       setIsLoading(true);
       const { data } = await api.get<HealthDetailResponse>('/health/detail');
       setHealth(data);
-    } catch (error) {
+    } catch {
       toast.error(t('toast:healthLoadFailed'));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [t]);
 
   const handleRefresh = async () => {
     await loadHealth();
@@ -51,7 +51,7 @@ export default function AdminHealthPage() {
 
   useEffect(() => {
     loadHealth();
-  }, []);
+  }, [loadHealth]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -61,7 +61,7 @@ export default function AdminHealthPage() {
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [autoRefresh]);
+  }, [autoRefresh, loadHealth]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -108,16 +108,16 @@ export default function AdminHealthPage() {
 
   if (isLoading && !health) {
     return (
-      <AdminLayout title={t('healthStatus')}>
+      <AdminPageLayout title={t('healthStatus')} onRefresh={handleRefresh} hideRefresh>
         <div className="flex items-center justify-center h-64">
           <p className="text-gray-600">{t('healthLoading')}</p>
         </div>
-      </AdminLayout>
+      </AdminPageLayout>
     );
   }
 
   return (
-    <AdminLayout title={t('healthStatus')}>
+    <AdminPageLayout title={t('healthStatus')} onRefresh={handleRefresh}>
       <div className="space-y-6">
         {/* Overall Status Card */}
         <div className="bg-white rounded-lg shadow p-6">
@@ -127,14 +127,6 @@ export default function AdminHealthPage() {
               <h2 className="text-lg font-semibold text-gray-900">{t('healthStatus')}</h2>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleRefresh}
-                disabled={isLoading}
-                className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                <FiRefreshCw size={16} />
-                {t('healthRefreshBtn')}
-              </button>
               <button
                 onClick={() => setAutoRefresh(!autoRefresh)}
                 className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg ${
@@ -244,6 +236,6 @@ export default function AdminHealthPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
+    </AdminPageLayout>
   );
 }

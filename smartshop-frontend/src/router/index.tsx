@@ -6,6 +6,8 @@ import NotFoundPage from '../pages/NotFoundPage';
 import RouteErrorPage from '../pages/RouteErrorPage';
 import PendingCartActionRunner from '../components/PendingCartActionRunner';
 import PromoPopup from '../components/PromoPopup';
+import FloatingActions from '../components/FloatingActions';
+import ChatWidget from '../components/ChatWidget';
 import { PageLoading } from '../components/ui';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useAdminRefreshStore } from '../store/useAdminRefreshStore';
@@ -19,6 +21,7 @@ const ProductListPage     = lazy(() => import('../pages/ProductListPage'));
 const ProductDetailPage   = lazy(() => import('../pages/ProductDetailPage'));
 const ComboDetailPage     = lazy(() => import('../pages/ComboDetailPage'));
 const FlashSalePage       = lazy(() => import('../pages/FlashSalePage'));
+const StoresPage          = lazy(() => import('../pages/StoresPage'));
 const CartPage            = lazy(() => import('../pages/CartPage'));
 const CheckoutPage        = lazy(() => import('../pages/CheckoutPage'));
 const OrderHistoryPage    = lazy(() => import('../pages/OrderHistoryPage'));
@@ -57,6 +60,7 @@ const AdminCheckInProgramPage     = lazy(() => import('../pages/admin/AdminCheck
 const AdminSpinProgramPage        = lazy(() => import('../pages/admin/AdminSpinProgramPage'));
 const AdminMembershipProgramPage  = lazy(() => import('../pages/admin/AdminMembershipProgramPage'));
 const AdminVoucherTemplatePage    = lazy(() => import('../pages/admin/AdminVoucherTemplatePage'));
+const AdminSupportChatPage      = lazy(() => import('../pages/admin/AdminSupportChatPage'));
 
 // Nút nổi Điểm danh & Vòng quay: tách chunk để khách chưa đăng nhập không tải.
 const LoyaltyWidget = lazy(() =>
@@ -88,6 +92,8 @@ function RootLayout() {
       </div>
       <PendingCartActionRunner />
       <PromoPopup />
+      <FloatingActions />
+      <ChatWidget />
       <Suspense fallback={null}>
         <LoyaltyWidget />
       </Suspense>
@@ -125,6 +131,7 @@ const routes: RouteObject[] = [
   { path: '/products/:slug', element: withSuspense(<ProductDetailPage />) },
   { path: '/combos/:id',     element: withSuspense(<ComboDetailPage />) },
   { path: '/flash-sales',    element: withSuspense(<FlashSalePage />) },
+  { path: '/stores',         element: withSuspense(<StoresPage />) },
   {
     path: '/cart',
     element: withSuspense(
@@ -267,6 +274,12 @@ const routes: RouteObject[] = [
     path: '/admin/feedback',
     element: withSuspense(
       <AdminRoute><AdminFeedbackPage /></AdminRoute>
+    ),
+  },
+  {
+    path: '/admin/support-chat',
+    element: withSuspense(
+      <AdminRoute><AdminSupportChatPage /></AdminRoute>
     ),
   },
   {

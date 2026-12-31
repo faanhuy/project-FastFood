@@ -1,0 +1,128 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { FiX } from 'react-icons/fi';
+
+interface RewardPopupProps {
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  details?: string[];
+  voucherCode?: string | null;
+  onClose: () => void;
+}
+
+const CONFETTI = [
+  { left: '8%', delay: '0ms', hue: 348, size: 9 },
+  { left: '20%', delay: '120ms', hue: 38, size: 8 },
+  { left: '32%', delay: '60ms', hue: 20, size: 10 },
+  { left: '44%', delay: '200ms', hue: 340, size: 8 },
+  { left: '56%', delay: '90ms', hue: 45, size: 9 },
+  { left: '68%', delay: '180ms', hue: 15, size: 8 },
+  { left: '80%', delay: '40ms', hue: 350, size: 10 },
+  { left: '90%', delay: '140ms', hue: 25, size: 8 },
+  { left: '14%', delay: '260ms', hue: 30, size: 7 },
+  { left: '50%', delay: '280ms', hue: 355, size: 7 },
+  { left: '74%', delay: '240ms', hue: 50, size: 7 },
+];
+
+/**
+ * Popup chúc mừng phần thưởng: confetti nhẹ + nội dung phần thưởng rõ ràng.
+ * Render qua portal để luôn nổi trên modal Điểm danh & Vòng quay.
+ */
+export function RewardPopup({ open, title, subtitle, details, voucherCode, onClose }: RewardPopupProps) {
+  const { t } = useTranslation('loyalty');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-live="polite"
+    >
+      <button
+        type="button"
+        aria-label={t('widgetClose', { defaultValue: 'Đóng' })}
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-stone-950/45 backdrop-blur-[2px]"
+      />
+
+      <div className="reward-pop-in relative w-full max-w-xs overflow-hidden rounded-3xl border-2 border-white bg-gradient-to-br from-amber-50 via-white to-rose-50 p-5 text-center shadow-2xl shadow-rose-900/25">
+        {/* Pháo giấy nhẹ */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          {CONFETTI.map((piece, idx) => (
+            <span
+              key={idx}
+              className="absolute -top-2 rounded-[2px] motion-reduce:hidden"
+              style={{
+                left: piece.left,
+                width: piece.size,
+                height: piece.size * 0.6,
+                background: `hsl(${piece.hue}, 92%, 68%)`,
+                animation: `reward-confetti 1.7s ease-out ${piece.delay} 1 both`,
+              }}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('widgetClose', { defaultValue: 'Đóng' })}
+          className="absolute right-2.5 top-2.5 z-10 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/80 text-text-subtle ring-1 ring-stone-200 transition hover:bg-white hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <FiX size={16} aria-hidden="true" />
+        </button>
+
+        <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-3xl shadow-lg ring-4 ring-white">
+          <span aria-hidden="true">🎉</span>
+        </div>
+
+        <h3 className="relative mt-3 text-base font-extrabold leading-snug text-primary">{title}</h3>
+        {subtitle && <p className="relative mt-1 text-xs leading-relaxed text-text-muted">{subtitle}</p>}
+
+        {details && details.length > 0 && (
+          <div className="relative mt-3 flex flex-wrap justify-center gap-1.5">
+            {details.map((detail) => (
+              <span
+                key={detail}
+                className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200"
+              >
+                {detail}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {voucherCode && (
+          <div className="relative mt-3">
+            <p className="text-[11px] font-medium text-text-subtle">{t('spinVoucherCode')}</p>
+            <p className="mt-1 inline-block rounded-xl bg-rose-100 px-3 py-1.5 font-mono text-sm font-bold text-rose-700 ring-1 ring-rose-200">
+              {voucherCode}
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="relative mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-rose-900/15 transition hover:brightness-105 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        >
+          {t('rewardPopupClose', { defaultValue: 'Tuyệt vời!' })}
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+}

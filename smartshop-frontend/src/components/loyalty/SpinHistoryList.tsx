@@ -44,11 +44,11 @@ export function SpinHistoryList({ refreshToken = 0 }: Props) {
   }, [open, refreshToken, load]);
 
   return (
-    <div className="mt-3 overflow-hidden rounded-2xl border border-rose-100 bg-white">
+    <div className="mt-4 overflow-hidden rounded-2xl border border-rose-100 bg-white">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left text-xs font-semibold text-gray-700 transition-colors hover:bg-rose-50/50"
+        className="flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-text transition-colors hover:bg-rose-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <FiClock className="shrink-0 text-rose-500" />
         <span className="flex-1">{t('spinHistoryTitle')}</span>
@@ -75,7 +75,7 @@ export function SpinHistoryList({ refreshToken = 0 }: Props) {
                   key={item.id}
                   className="flex items-start gap-2 rounded-xl bg-gray-50/70 px-3 py-2 text-xs"
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-rose-500 ring-1 ring-rose-100">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-primary ring-1 ring-rose-100">
                     <FiGift size={12} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -116,7 +116,7 @@ export function SpinHistoryList({ refreshToken = 0 }: Props) {
               type="button"
               onClick={() => void load(page + 1, false)}
               disabled={loading}
-              className="mt-2 w-full rounded-lg border border-gray-200 py-1.5 text-[11px] font-semibold text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
+              className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:bg-surface-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {loading ? t('common:loading') : t('spinHistoryLoadMore')}
             </button>

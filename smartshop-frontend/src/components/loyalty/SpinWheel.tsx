@@ -1,74 +1,105 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { FiGift, FiRefreshCw, FiTag, FiX, FiZap } from 'react-icons/fi';
+import { FiAlertCircle, FiCheck, FiChevronDown, FiCopy, FiInfo, FiRefreshCw, FiZap } from 'react-icons/fi';
 import { loyaltyService } from '../../services/loyaltyService';
 import type { SpinConfigDto, SpinResultDto } from '../../types/loyalty';
 import { getApiError } from '../../utils/errorHandler';
+import { getImageUrl } from '../../utils/imageUrl';
 import { notifyLoyaltyPointsChanged } from '../../utils/loyaltyEvents';
 import { SpinHistoryList } from './SpinHistoryList';
+import { SpinResultPopup } from './SpinResultPopup';
+import { WheelGraphic } from './WheelGraphic';
+import { WheelEffects } from './WheelEffects';
+import { WheelInfoPopup } from './WheelInfoPopup';
+import { segmentColor, segmentFill } from './wheelColors';
+import { EXTRA_TURNS, SPIN_DURATION, capitalizePrizeLabel, easeInOutSine, normalizeWheelDegree } from './wheelConfig';
 
-const SEGMENT_COLORS = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#eab308', '#14b8a6'];
-// Quay bằng rAF và giảm tốc đều (easeOutQuad): vận tốc giảm tuyến tính tới khi dừng.
-const SPIN_DURATION = 12000;
-const EXTRA_TURNS = 7;
-const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-function normalizeDegree(value: number): number {
-  return ((value % 360) + 360) % 360;
+function prizeIcon(type: string): string {
+  switch (type) {
+    case 'Points': return '✦';
+    case 'Voucher': return '🎫';
+    case 'SpinTicket': return '⟳';
+    case 'Product': return '🎁';
+    default: return '•';
+  }
 }
 
-/** Chỉ nhận màu hex hợp lệ từ admin; giá trị lạ rơi về bảng màu mặc định. */
-function segmentColor(color: string | null | undefined, index: number): string {
-  const value = color?.trim();
-  return value && HEX_COLOR.test(value) ? value : SEGMENT_COLORS[index % SEGMENT_COLORS.length];
-}
-
-function polar(cx: number, cy: number, radius: number, angle: number) {
-  const rad = (angle * Math.PI) / 180;
-  return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
-}
-
-function wedgePath(cx: number, cy: number, radius: number, startAngle: number, endAngle: number): string {
-  const start = polar(cx, cy, radius, startAngle);
-  const end = polar(cx, cy, radius, endAngle);
-  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-  return [
-    `M ${cx} ${cy}`,
-    `L ${start.x.toFixed(2)} ${start.y.toFixed(2)}`,
-    `A ${radius} ${radius} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`,
-    'Z',
-  ].join(' ');
-}
-
-/** Màu chữ trắng hay nâu đậm tuỳ độ sáng nền ô, để nhãn luôn đọc được. */
-function isLightColor(color: string): boolean {
-  if (!HEX_COLOR.test(color)) return false;
-  let hex = color.slice(1);
-  if (hex.length === 3) hex = hex.split('').map((char) => char + char).join('');
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  return 0.299 * r + 0.587 * g + 0.114 * b > 175;
-}
-
-function shortLabel(label: string, max = 16): string {
-  return label.length > max ? `${label.slice(0, max - 1)}…` : label;
+/** Thumbnail chương trình trong dropdown; lỗi hoặc thiếu ảnh thì fallback về icon tia chớp */
+function ProgramThumb({ url, active, size = 'sm' }: { url?: string | null; active: boolean; size?: 'sm' | 'lg' }) {
+  const [failed, setFailed] = useState(false);
+  const src = url && !failed ? getImageUrl(url) : '';
+  const sizeClass = size === 'lg' ? 'h-12 w-12' : 'h-10 w-10';
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        onError={() => setFailed(true)}
+        className={`${sizeClass} shrink-0 rounded-lg object-cover ring-1 ring-black/5`}
+        loading="lazy"
+      />
+    );
+  }
+  return (
+    <span
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-lg ${
+        active ? 'bg-rose-100 text-primary' : 'bg-orange-50 text-orange-500'
+      }`}
+    >
+      <FiZap size={size === 'lg' ? 18 : 15} aria-hidden="true" />
+    </span>
+  );
 }
 
 export function SpinWheel() {
   const { t } = useTranslation('loyalty');
-  const wheelUid = useId().replace(/:/g, '');
   const [configs, setConfigs] = useState<SpinConfigDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [ticketsToConvert, setTicketsToConvert] = useState(1);
   const [converting, setConverting] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [result, setResult] = useState<SpinResultDto | null>(null);
+  const [spinError, setSpinError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
+  const [resultPopup, setResultPopup] = useState<SpinResultDto | null>(null);
+  const [failedBgUrl, setFailedBgUrl] = useState<string | null>(null);
+  const [isWheelSelectorOpen, setIsWheelSelectorOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const mounted = useRef(true);
+  const spinLockRef = useRef(false);
   const wheelRef = useRef<HTMLDivElement>(null);
   const rotationRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const resolveSpinRef = useRef<(() => void) | null>(null);
+  const convertRef = useRef<HTMLDivElement>(null);
+  const convertInputRef = useRef<HTMLInputElement>(null);
+  const selectorRef = useRef<HTMLDivElement>(null);
+
+  const scrollToConvert = () => {
+    convertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => convertInputRef.current?.focus({ preventScroll: true }), 350);
+  };
+
+  // Đóng dropdown chọn vòng quay khi bấm ra ngoài
+  useEffect(() => {
+    if (!isWheelSelectorOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (selectorRef.current && !selectorRef.current.contains(event.target as Node)) {
+        setIsWheelSelectorOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [isWheelSelectorOpen]);
 
   const config = configs.find((item) => item.programId === selectedId) ?? configs[0] ?? null;
 
@@ -76,12 +107,22 @@ export function SpinWheel() {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      resolveSpinRef.current?.();
+      resolveSpinRef.current = null;
     };
   }, []);
 
+  useEffect(() => {
+    setCopiedCode(false);
+  }, [result?.voucherCode]);
+
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const programs = await loyaltyService.getSpinPrograms();
+      if (!mounted.current) return;
       setConfigs(programs);
       setSelectedId((current) =>
         current && programs.some((program) => program.programId === current)
@@ -89,9 +130,10 @@ export function SpinWheel() {
           : programs[0]?.programId ?? null
       );
     } catch (err) {
-      toast.error(getApiError(err, t('loadFailed')));
+      if (!mounted.current) return;
+      setLoadError(getApiError(err, t('loadFailed')));
     } finally {
-      setLoading(false);
+      if (mounted.current) setLoading(false);
     }
   }, [t]);
 
@@ -99,19 +141,21 @@ export function SpinWheel() {
     void load();
   }, [load]);
 
-  /** Cập nhật đúng chương trình trong danh sách, không đụng các vòng quay khác. */
   const patchConfig = (programId: string, patch: Partial<SpinConfigDto>) =>
     setConfigs((current) =>
       current.map((item) => (item.programId === programId ? { ...item, ...patch } : item))
     );
 
-  /** Đổi vòng quay: đưa bánh về góc 0 vì danh sách giải đã khác. */
   const selectProgram = (programId: string) => {
     if (spinning || converting || programId === config?.programId) return;
     setSelectedId(programId);
     setTicketsToConvert(1);
+    setResult(null);
+    setResultPopup(null);
+    setSpinError(null);
     rotationRef.current = 0;
     if (wheelRef.current) wheelRef.current.style.transform = 'rotate(0deg)';
+    setIsWheelSelectorOpen(false);
   };
 
   const handleConvert = async () => {
@@ -130,106 +174,84 @@ export function SpinWheel() {
     } catch (err) {
       toast.error(getApiError(err, t('spinConvertFailed')));
     } finally {
-      setConverting(false);
+      if (mounted.current) setConverting(false);
     }
   };
 
-  /** Quay tới góc đích bằng rAF với easeOutQuad: chậm dần đều rồi dừng. */
-  const spinTo = (target: number, spinDuration: number) =>
+  const spinTo = (target: number, duration: number) =>
     new Promise<void>((resolve) => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      resolveSpinRef.current = resolve;
       const from = rotationRef.current;
       const startedAt = performance.now();
 
       const step = (now: number) => {
         if (!mounted.current) {
+          rafRef.current = null;
+          resolveSpinRef.current = null;
           resolve();
           return;
         }
-        const progress = Math.min(1, (now - startedAt) / spinDuration);
-        const eased = 1 - Math.pow(1 - progress, 2);
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const eased = easeInOutSine(progress);
         const value = from + (target - from) * eased;
         rotationRef.current = value;
         if (wheelRef.current) {
           wheelRef.current.style.transform = `rotate(${value}deg)`;
         }
-        if (progress < 1) requestAnimationFrame(step);
-        else resolve();
+        if (progress < 1) {
+          rafRef.current = requestAnimationFrame(step);
+        } else {
+          rafRef.current = null;
+          resolveSpinRef.current = null;
+          resolve();
+        }
       };
 
-      requestAnimationFrame(step);
+      rafRef.current = requestAnimationFrame(step);
     });
 
-  /** Thông báo nổi kết quả quay: toast giữ nguyên vị trí trang, không làm nội dung co giãn. */
-  const showResultToast = (response: SpinResultDto) => {
-    const isWin = response.prizeType !== 'None';
-    toast.custom(
-      (toastItem) => (
-        <div className="w-[300px] rounded-2xl border border-rose-100 bg-white p-4 shadow-2xl">
-          <div className="flex items-start justify-between gap-2">
-            <p className={`text-sm font-bold ${isWin ? 'text-rose-700' : 'text-gray-700'}`}>
-              {isWin ? t('spinResultWin', { prize: response.label }) : t('spinResultTryAgain')}
-            </p>
-            <button
-              type="button"
-              onClick={() => toast.dismiss(toastItem.id)}
-              aria-label={t('common:close')}
-              className="shrink-0 rounded-full p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
-            >
-              <FiX size={14} />
-            </button>
-          </div>
-          {(response.points > 0 || response.spinTickets > 0) && (
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold text-amber-700">
-              {response.points > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-1">
-                  {t('rewardPoints', { count: response.points })}
-                </span>
-              )}
-              {response.spinTickets > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-1">
-                  {t('rewardTickets', { count: response.spinTickets })}
-                </span>
-              )}
-            </div>
-          )}
-          {response.voucherCode && (
-            <p className="mt-2 text-xs text-rose-600">
-              {t('spinVoucherCode')}:{' '}
-              <code className="rounded bg-rose-50 px-1.5 py-0.5 font-mono font-bold">
-                {response.voucherCode}
-              </code>
-            </p>
-          )}
-        </div>
-      ),
-      { duration: response.voucherCode ? 15000 : isWin ? 7000 : 3000 }
-    );
-  };
-
   const handleSpin = async () => {
-    if (!config || spinning || config.availableTickets < 1 || config.prizes.length === 0) return;
+    if (!config || spinLockRef.current || spinning || config.availableTickets < 1 || config.prizes.length === 0) return;
+    spinLockRef.current = true;
 
     setSpinning(true);
+    setResult(null);
+    setResultPopup(null);
+    setSpinError(null);
+    setBurstKey((k) => k + 1);
 
     const programId = config.programId;
     const prizes = config.prizes;
     try {
       const response = await loyaltyService.spin(programId, crypto.randomUUID());
 
-      // Xoay nhiều vòng rồi dừng đúng ô trúng; giảm tốc do spinTo đảm nhiệm.
-      const index = Math.max(0, prizes.findIndex((prize) => prize.id === response.prizeId));
+      const index = prizes.findIndex((prize) => prize.id === response.prizeId);
+
+      if (index < 0) {
+        // Không tìm thấy ô trúng: hiển thị kết quả từ server và tải lại cấu hình, không dừng giả ở ô 0.
+        if (!mounted.current) return;
+        setResult(response);
+        setResultPopup(response);
+        setHistoryVersion((version) => version + 1);
+        notifyLoyaltyPointsChanged();
+        await load();
+        return;
+      }
+
       const segment = 360 / prizes.length;
-      const jitter = (Math.random() - 0.5) * segment * 0.55;
-      const targetMod = normalizeDegree(-(index * segment + segment / 2 + jitter));
-      const currentMod = normalizeDegree(rotationRef.current);
-      const delta = normalizeDegree(targetMod - currentMod);
+      const jitter = (Math.random() - 0.5) * segment * 0.45;
+      const targetMod = normalizeWheelDegree(-(index * segment + segment / 2 + jitter));
+      const currentMod = normalizeWheelDegree(rotationRef.current);
+      const delta = normalizeWheelDegree(targetMod - currentMod);
       const target = rotationRef.current + 360 * EXTRA_TURNS + delta;
 
-      // Luôn quay thật: trước đây bật "giảm hiệu ứng" của hệ điều hành làm bánh nhảy thẳng tới kết quả.
+      // Bánh luôn quay thật bằng rAF kể cả khi prefers-reduced-motion; chỉ tắt hiệu ứng trang trí.
       await spinTo(target, SPIN_DURATION);
       if (!mounted.current) return;
 
-      showResultToast(response);
+      setResult(response);
+      setResultPopup(response);
       setHistoryVersion((version) => version + 1);
       patchConfig(response.programId, {
         availableTickets:
@@ -239,31 +261,94 @@ export function SpinWheel() {
       });
       notifyLoyaltyPointsChanged();
     } catch (err) {
-      toast.error(getApiError(err, t('spinFailed')));
+      if (mounted.current) setSpinError(getApiError(err, t('spinFailed')));
     } finally {
+      spinLockRef.current = false;
       if (mounted.current) setSpinning(false);
     }
   };
 
+  const handleCopyCode = async (code: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = code;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) return;
+      }
+      if (mounted.current) setCopiedCode(true);
+    } catch {
+      // Trình duyệt chặn clipboard: vẫn để mã hiển thị để user tự sao chép.
+    }
+  };
+
+  const closeResultPopup = () => {
+    setResultPopup(null);
+    // Tắt làm mờ các múi để vòng quay sáng rõ trở lại
+    setResult(null);
+  };
+  const spinAgainFromPopup = () => {
+    closeResultPopup();
+    void handleSpin();
+  };
+  const convertFromPopup = () => {
+    closeResultPopup();
+    scrollToConvert();
+  };
+
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm p-6 animate-pulse">
-        <div className="h-5 w-40 bg-gray-100 rounded" />
-        <div className="mx-auto mt-4 h-56 w-56 rounded-full bg-gray-50" />
+      <div className="rounded-3xl border-2 border-white bg-white/90 p-4 shadow-sm">
+        <div className="h-5 w-40 animate-pulse rounded bg-rose-50" />
+        <div className="wheel-size mx-auto mt-4 aspect-square animate-pulse rounded-full bg-rose-50" />
+        <div className="mt-4 h-12 animate-pulse rounded-xl bg-rose-100/70" />
+      </div>
+    );
+  }
+
+  if (loadError && !config) {
+    return (
+      <div className="rounded-3xl border-2 border-white bg-white/90 p-4 shadow-sm sm:p-5">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-text">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-white shadow-sm">
+            <FiZap size={16} aria-hidden="true" />
+          </span>
+          {t('spinTitle')}
+        </h3>
+        <div className="mt-4 rounded-xl border border-rose-100 bg-rose-50/60 px-4 py-4 text-sm text-text-muted">
+          <div className="flex items-start gap-2">
+            <FiAlertCircle className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+            <p>{loadError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-white px-4 py-2 text-sm font-semibold text-primary ring-1 ring-rose-200 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t('retry', { ns: 'common', defaultValue: 'Thử lại' })}
+          </button>
+        </div>
       </div>
     );
   }
 
   if (!config) {
     return (
-      <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-rose-50">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-gray-800">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-white shadow-sm">
-            <FiZap size={15} />
+      <div className="rounded-3xl border-2 border-white bg-white/90 p-4 shadow-sm sm:p-5">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-text">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 text-white shadow-sm">
+            <FiZap size={16} aria-hidden="true" />
           </span>
           {t('spinTitle')}
         </h3>
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           {t('spinPaused')}
         </div>
       </div>
@@ -284,293 +369,432 @@ export function SpinWheel() {
       ? Math.max(0, config.maxTicketsPerDayFromPoints - config.ticketsConvertedToday)
       : Number.POSITIVE_INFINITY;
   const maxTickets = Math.max(0, Math.min(maxConvertibleByPoints, remainingConvertToday));
+  const remainingSpins =
+    config.dailySpinLimit > 0 ? Math.max(0, config.dailySpinLimit - config.spinsToday) : null;
 
-  const segment = config.prizes.length > 0 ? 360 / config.prizes.length : 360;
-  const labelMax = config.prizes.length > 8 ? 8 : config.prizes.length > 6 ? 10 : config.prizes.length > 4 ? 12 : 16;
-  const labelFontSize = config.prizes.length > 8 ? 6 : config.prizes.length > 6 ? 7 : 8;
+  const isWin = !!result && result.prizeType !== 'None';
+  const outOfTickets = !spinning && config.availableTickets < 1;
+  const limitReached =
+    !spinning && !outOfTickets && config.dailySpinLimit > 0 && config.spinsToday >= config.dailySpinLimit;
+  const centerLabel = outOfTickets
+    ? t('spinWheelCenterConvert', { defaultValue: 'Đổi vé' })
+    : limitReached
+      ? t('spinLimitReachedShort', { defaultValue: 'Hết lượt' })
+      : t('spinWheelCenterSpin', { defaultValue: 'Quay' });
+  const bannerSrc = config.bannerImageUrl ? getImageUrl(config.bannerImageUrl) : '';
+  const showBgImage = !!bannerSrc && failedBgUrl !== bannerSrc;
+  const displayTitle = config.headerTitle || t('spinTitle');
+  const displaySubtitle = config.headerSubtitle || t('spinSubtitle');
+  const canQuickConvert = outOfTickets && maxTickets >= 1;
+  const spinCtaLabel = spinning
+    ? t('spinning')
+    : outOfTickets
+      ? t('spinNoTicketsShort', { defaultValue: 'Hết vé' })
+      : limitReached
+        ? t('spinLimitReachedShort', { defaultValue: 'Hết lượt' })
+        : t('spinButton');
+  const ctaButton = canQuickConvert ? (
+    <button
+      type="button"
+      onClick={scrollToConvert}
+      className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-orange-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-orange-900/20 transition hover:brightness-105 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+    >
+      <FiRefreshCw size={16} aria-hidden="true" />
+      {t('spinConvertQuick', { defaultValue: 'Đổi điểm lấy vé ngay' })}
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={handleSpin}
+      disabled={!canSpin}
+      className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-rose-900/15 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:from-stone-200 disabled:via-stone-200 disabled:to-stone-200 disabled:text-stone-500 disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+    >
+      <FiZap aria-hidden="true" className={spinning ? 'animate-pulse motion-reduce:animate-none' : ''} />
+      {spinCtaLabel}
+    </button>
+  );
 
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-rose-50">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-gray-800">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-white shadow-sm">
-              <FiZap size={15} />
-            </span>
-            <span className="truncate">{config.headerTitle || t('spinTitle')}</span>
-          </h3>
-          <p className="mt-1 text-xs text-gray-500">
-            {config.headerSubtitle || t('spinSubtitle')}
-          </p>
-        </div>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-          <FiTag />
-          {t('spinTicketsCount', { count: config.availableTickets })}
-        </span>
-      </div>
-
-      {!config.enabled ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-          {t('spinPaused')}
-        </div>
-      ) : (
-        <>
-          {/* Nhiều chương trình chạy song song: khách chọn vòng quay, mỗi vòng có vé riêng. */}
-          {configs.length > 1 && (
-            <div className="mb-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">
-                {t('spinChooseProgram')}
-              </p>
-              <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {configs.map((program) => {
-                  const active = program.programId === config.programId;
-                  return (
-                    <button
-                      key={program.programId}
-                      type="button"
-                      onClick={() => selectProgram(program.programId)}
-                      disabled={spinning || converting}
-                      className={`group relative w-36 shrink-0 snap-start overflow-hidden rounded-2xl p-3 text-left transition-all duration-200 disabled:cursor-not-allowed ${
-                        active
-                          ? 'bg-gradient-to-br from-rose-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-rose-500/30'
-                          : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:-translate-y-0.5 hover:shadow-md hover:ring-rose-200'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-xl ${
-                          active ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-500'
-                        }`}
-                      >
-                        <FiGift size={14} />
-                      </span>
-                      <span className="mt-2 block truncate text-xs font-bold">{program.name}</span>
-                      <span
-                        className={`mt-0.5 flex items-center gap-1 text-[10px] font-medium ${
-                          active ? 'text-white/85' : 'text-gray-400'
-                        }`}
-                      >
-                        <FiTag size={10} />
-                        {t('spinTicketsCount', { count: program.availableTickets })}
-                      </span>
-                      {active && (
-                        <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_0_3px_rgba(255,255,255,0.25)]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {config.bannerImageUrl && (
+    <div className="rounded-3xl border-2 border-white bg-white/90 px-3.5 pb-6 pt-3.5 shadow-[0_12px_32px_-18px_rgba(244,63,94,0.35)] sm:p-5 md:grid md:h-full md:min-h-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-stretch md:gap-x-4 md:overflow-hidden md:p-0">
+      {/* Cột trái: khung nền poster chương trình + thanh chọn vòng quay + bánh xe */}
+      <div className="relative flex min-w-0 flex-col items-center overflow-hidden rounded-2xl bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50 p-3 sm:p-4 md:h-full md:min-h-0">
+        {showBgImage && (
+          <>
             <img
-              src={config.bannerImageUrl}
+              src={bannerSrc}
               alt=""
-              className="mb-4 h-28 w-full rounded-xl object-cover"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              onError={() => setFailedBgUrl(bannerSrc)}
             />
-          )}
+            <div className="pointer-events-none absolute inset-0 bg-black/15" aria-hidden="true" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/10" aria-hidden="true" />
+          </>
+        )}
+        <div className="relative z-10 flex w-full flex-col items-center md:h-full md:min-h-0 md:justify-between">
+        {!config.enabled ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {t('spinPaused')}
+          </div>
+        ) : (
+          <>
+            {/* Thẻ chọn vòng quay: nền trắng sạch, thumbnail bên trái (không đè ảnh poster) */}
+            <div ref={selectorRef} className="relative mb-2 w-full">
+              <div className="overflow-hidden rounded-xl border border-white/30 bg-black/15 p-2.5 shadow-sm backdrop-blur-[2px]">
+                {/* Dòng 1: thumbnail chương trình + tên vòng quay đầy đủ (tối đa 2 dòng) */}
+                <div className="flex items-start gap-2.5">
+                  <ProgramThumb url={config.bannerImageUrl} active size="lg" />
+                  <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                    {config.name || displayTitle}
+                  </p>
+                </div>
 
-          {/* Vòng quay: bánh xoay bằng rAF, mũi tên ở tâm đứng yên chỉ ô trúng. */}
-          <div className="relative mx-auto mb-5 h-64 w-64 sm:h-72 sm:w-72">
-            <div
-              className={`absolute inset-0 overflow-hidden rounded-full bg-gradient-to-br from-rose-400 via-amber-300 to-rose-500 p-[7px] transition-shadow ${
-                spinning
-                  ? 'shadow-[0_0_45px_rgba(244,63,94,0.55)]'
-                  : 'shadow-[0_18px_40px_-18px_rgba(244,63,94,0.65)]'
-              }`}
-            >
-              <div className="h-full w-full rounded-full bg-white p-[5px]">
-                <div
-                  ref={wheelRef}
-                  className="relative h-full w-full overflow-hidden rounded-full will-change-transform"
-                >
-                  <svg viewBox="0 0 200 200" className="h-full w-full" role="img" aria-label={t('spinTitle')}>
-                    <defs>
-                      <radialGradient id={`${wheelUid}-depth`} cx="50%" cy="42%" r="62%">
-                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
-                        <stop offset="65%" stopColor="#ffffff" stopOpacity="0" />
-                        <stop offset="100%" stopColor="#000000" stopOpacity="0.16" />
-                      </radialGradient>
-                      <radialGradient id={`${wheelUid}-gloss`} cx="50%" cy="28%" r="62%">
-                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.3" />
-                        <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
-                      </radialGradient>
-                    </defs>
-
-                    {config.prizes.length === 1 ? (
-                      <circle cx="100" cy="100" r="94" fill={segmentColor(config.prizes[0].color, 0)} />
-                    ) : (
-                      config.prizes.map((prize, index) => {
-                        const startAngle = -90 + index * segment;
-                        const color = segmentColor(prize.color, index);
-                        return (
-                          <path
-                            key={prize.id}
-                            d={wedgePath(100, 100, 94, startAngle, startAngle + segment)}
-                            fill={color}
-                            stroke="#ffffff"
-                            strokeWidth="1.2"
-                          />
-                        );
-                      })
+                {/* Dòng 2: badge vé bên trái; Thể lệ + Đổi vòng quay bên phải */}
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="whitespace-nowrap rounded-full border border-amber-400/30 bg-amber-500/20 px-2 py-1 text-[11px] font-semibold text-amber-200">
+                    {t('spinTicketsCount', { count: config.availableTickets })}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setInfoOpen(true)}
+                      aria-label={t('spinInfoTitle', { defaultValue: 'Thể lệ' })}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <FiInfo size={13} aria-hidden="true" />
+                      {t('spinInfoTitle', { defaultValue: 'Thể lệ' })}
+                    </button>
+                    {configs.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsWheelSelectorOpen((open) => !open)}
+                        disabled={spinning || converting}
+                        aria-expanded={isWheelSelectorOpen}
+                        aria-haspopup="listbox"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {t('spinChangeWheel', { defaultValue: 'Đổi vòng quay' })}
+                        <FiChevronDown
+                          size={14}
+                          aria-hidden="true"
+                          className={`transition-transform duration-200 ${isWheelSelectorOpen ? 'rotate-180' : ''}`}
+                        />
+                      </button>
                     )}
-
-                    {/* Chấm sáng ở vành giúp vòng quay có nhịp và dễ nhìn ô hơn. */}
-                    {config.prizes.length > 1 &&
-                      config.prizes.map((prize, index) => {
-                        const dot = polar(100, 100, 88, -90 + index * segment + segment / 2);
-                        return (
-                          <circle
-                            key={`dot-${prize.id}`}
-                            cx={dot.x}
-                            cy={dot.y}
-                            r="1.7"
-                            fill="#ffffff"
-                            opacity="0.75"
-                          />
-                        );
-                      })}
-
-                    <circle cx="100" cy="100" r="94" fill={`url(#${wheelUid}-depth)`} pointerEvents="none" />
-                    <circle cx="100" cy="100" r="94" fill={`url(#${wheelUid}-gloss)`} pointerEvents="none" />
-
-                    {config.prizes.map((prize, index) => {
-                      const color = segmentColor(prize.color, index);
-                      const labelAngle = -90 + index * segment + segment / 2;
-                      const flip = normalizeDegree(labelAngle) > 90 && normalizeDegree(labelAngle) < 270;
-                      const light = isLightColor(color);
-                      return (
-                        <g
-                          key={`label-${prize.id}`}
-                          transform={`rotate(${labelAngle + 90 + (flip ? 180 : 0)} 100 100)`}
-                          pointerEvents="none"
-                        >
-                          <text
-                            x="100"
-                            y={flip ? 150 : 50}
-                            textAnchor="middle"
-                            dominantBaseline="middle"
-                            fontSize={labelFontSize}
-                            fontWeight="800"
-                            letterSpacing="0.2"
-                            fill={light ? '#7c2d12' : '#ffffff'}
-                            stroke={light ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.2)'}
-                            strokeWidth="0.5"
-                            paintOrder="stroke"
-                          >
-                            {shortLabel(prize.label, labelMax)}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
+                  </div>
                 </div>
               </div>
+
+              {isWheelSelectorOpen && configs.length > 1 && (
+                <div
+                  role="listbox"
+                  className="absolute left-0 right-0 top-full z-30 mt-2 max-h-56 overflow-y-auto rounded-xl border border-orange-100 bg-white/95 p-1 shadow-2xl backdrop-blur-md"
+                >
+                  {configs.map((program) => {
+                    const active = program.programId === config.programId;
+                    return (
+                      <button
+                        key={program.programId}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => selectProgram(program.programId)}
+                        disabled={spinning || converting}
+                        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          active ? 'bg-rose-50 text-primary' : 'text-text hover:bg-surface-muted'
+                        }`}
+                      >
+                        <ProgramThumb url={program.bannerImageUrl} active={active} />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 block break-words text-xs font-bold leading-snug">{program.name}</span>
+                          <span className="mt-0.5 block text-[10px] font-medium text-text-subtle">
+                            {t('spinTicketsCount', { count: program.availableTickets })}
+                          </span>
+                        </span>
+                        {active && <FiCheck size={15} className="shrink-0 text-amber-500" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Hub tâm: mũi tên chỉ ô trúng, bấm để quay. */}
+            <div className="wheel-size relative mx-auto mb-5 aspect-square w-full md:mb-0 md:h-[260px] md:w-[260px]">
+              <WheelEffects spinning={spinning} celebrate={isWin} burstKey={burstKey} />
+
+              <WheelGraphic
+                prizes={config.prizes}
+                winningPrizeId={result?.prizeId ?? null}
+                showResult={!!result && !spinning}
+                wheelRef={wheelRef}
+                spinning={spinning}
+                label={config.name || t('spinTitle')}
+              />
+
+              {/* Nút giữa nằm ngoài wheelRef nên không xoay theo bánh, là tâm kim cố định */}
+              <div className="absolute inset-0 z-20 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (outOfTickets) {
+                      scrollToConvert();
+                      return;
+                    }
+                    void handleSpin();
+                  }}
+                  disabled={!config.enabled || spinning || limitReached || config.prizes.length === 0}
+                  aria-label={
+                    spinning
+                      ? t('spinning')
+                      : outOfTickets
+                        ? t('spinWheelCenterConvert', { defaultValue: 'Đổi vé' })
+                        : t('spinWheelCenterSpin', { defaultValue: 'Quay' })
+                  }
+                  className={`flex h-16 w-16 cursor-pointer flex-col items-center justify-center rounded-full border-[3px] border-white text-center text-[10px] font-extrabold uppercase leading-[1.05] tracking-tight transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed sm:h-[4.75rem] sm:w-[4.75rem] sm:text-[11px] ${
+                    outOfTickets
+                      ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-white shadow-[0_10px_22px_-6px_rgba(217,119,6,0.75),inset_0_-3px_6px_rgba(120,53,0,0.3),inset_0_3px_6px_rgba(255,255,255,0.45)] hover:scale-[1.05] active:scale-95'
+                      : limitReached
+                        ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-[0_10px_22px_-6px_rgba(217,119,6,0.75),inset_0_-3px_6px_rgba(120,53,0,0.3),inset_0_3px_6px_rgba(255,255,255,0.45)]'
+                        : 'bg-gradient-to-br from-rose-500 via-red-500 to-orange-500 text-white shadow-[0_12px_24px_-8px_rgba(220,38,38,0.8),inset_0_-3px_6px_rgba(120,33,0,0.35),inset_0_3px_6px_rgba(255,255,255,0.45)] hover:scale-[1.05] active:scale-95'
+                  } ${canSpin && !spinning ? 'animate-pulse motion-reduce:animate-none' : ''} ${spinning ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+                >
+                  {centerLabel}
+                </button>
+              </div>
+            </div>
+
+            {/* Một hàng trạng thái gom điểm + lượt/cvé (mobile; desktop hiển thị bảng bên phải) */}
+            <div className="mb-3 mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] md:hidden">
+              <span className="rounded-full bg-rose-50 px-3 py-1.5 font-semibold text-primary ring-1 ring-rose-200">
+                {t('spinPointBalance', { count: config.pointBalance })}
+              </span>
+              <span className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-800 ring-1 ring-amber-200">
+                {remainingSpins !== null
+                  ? t('spinRemainingSpins', { count: remainingSpins })
+                  : t('spinTicketsCount', { count: config.availableTickets })}
+              </span>
+            </div>
+
+            {(outOfTickets || limitReached) && (
+              <div className="mb-3 flex flex-col items-center gap-2 text-center md:hidden">
+                <p className="text-[11px] leading-relaxed text-text-muted">
+                  {outOfTickets ? t('spinNoTickets') : t('spinLimitReachedHint', { defaultValue: 'Bạn đã hết lượt quay hôm nay. Quay lại ngày mai nhé.' })}
+                </p>
+                {outOfTickets && (
+                  <button
+                    type="button"
+                    onClick={scrollToConvert}
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-amber-500/25 transition hover:brightness-105 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                  >
+                    <FiRefreshCw size={13} aria-hidden="true" />
+                    {t('spinConvertQuick', { defaultValue: 'Đổi điểm lấy vé ngay' })}
+                  </button>
+                )}
+              </div>
+            )}
+
+          </>
+        )}
+        </div>
+      </div>
+
+      {/* Cột phải: cuộn độc lập trên desktop; mobile nằm dưới vòng quay */}
+      <div className="mt-4 min-w-0 space-y-4 md:col-start-2 md:mt-0 md:h-full md:min-h-0 md:overflow-y-auto md:py-4 md:pl-2 md:pr-2">
+        {/* Desktop CTA */}
+        <div className="hidden md:block">{ctaButton}</div>
+
+        {result && (
+          <div className={`wheel-result-in rounded-2xl border px-4 py-3 text-center ${isWin ? 'border-amber-200 bg-gradient-to-br from-amber-50 to-rose-50' : 'border-stone-200 bg-stone-50'}`}>
+            <p className={`text-sm font-bold ${isWin ? 'text-primary' : 'text-text'}`}>
+              {isWin ? t('spinResultWin', { prize: capitalizePrizeLabel(result.label) }) : t('spinResultTryAgain')}
+            </p>
+            {isWin && (
+              <div className="mt-2 flex flex-col items-center gap-1.5">
+                <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold text-amber-800">
+                  {result.points > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1">{t('rewardPoints', { count: result.points })}</span>}
+                  {result.spinTickets > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1">{t('rewardTickets', { count: result.spinTickets })}</span>}
+                </div>
+                {result.voucherCode && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="rounded-full bg-rose-100 px-2.5 py-1 font-mono text-xs font-semibold text-rose-700">
+                      {t('spinVoucherCode')}: {result.voucherCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCode(result.voucherCode ?? '')}
+                      className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-primary ring-1 ring-rose-200 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={t('voucherCopy')}
+                    >
+                      {copiedCode ? <FiCheck size={12} aria-hidden="true" /> : <FiCopy size={12} aria-hidden="true" />}
+                      <span>{copiedCode ? t('spinCodeCopied', { defaultValue: 'Đã sao chép' }) : t('voucherCopy')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {!isWin && <p className="mt-1 text-xs text-text-muted">{t('spinTryAgainHint', { defaultValue: 'Đừng buồn, bạn vẫn có thể thử lại ở lượt sau.' })}</p>}
+          </div>
+        )}
+
+        {spinError && !spinning && (
+          <div role="alert" className="wheel-result-in rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-center text-sm text-rose-800">
+            <p className="inline-flex items-center justify-center gap-2 font-medium">
+              <FiAlertCircle size={16} aria-hidden="true" />
+              {spinError}
+            </p>
             <button
               type="button"
               onClick={handleSpin}
               disabled={!canSpin}
-              aria-label={t('spinButton')}
-              title={t('spinButton')}
-              className={`absolute left-1/2 top-1/2 z-10 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-full bg-white shadow-[0_8px_24px_rgba(190,18,60,0.35)] ring-4 transition-all hover:ring-rose-500/50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-80 sm:h-24 sm:w-24 ${
-                spinning ? 'animate-pulse ring-rose-500/60' : 'ring-rose-500/25'
-              }`}
+              className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-primary ring-1 ring-rose-200 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span
-                className={`h-0 w-0 border-x-[8px] border-b-[13px] border-x-transparent border-b-rose-500 ${
-                  spinning ? 'animate-pulse' : ''
-                }`}
-              />
-              <span className="px-1 text-center text-[9px] font-extrabold uppercase leading-tight tracking-wide text-rose-600 sm:text-[10px]">
-                {t('spinButton')}
-              </span>
+              <FiRefreshCw size={13} aria-hidden="true" />
+              {t('retry', { ns: 'common', defaultValue: 'Thử lại' })}
             </button>
           </div>
+        )}
 
-          <div className="mb-3 flex flex-wrap justify-center gap-2 text-[11px]">
-            <span className="rounded-full bg-rose-50 px-3 py-1 font-medium text-rose-600">
-              {t('spinPointBalance', { count: config.pointBalance })}
+        <div className="hidden rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50/80 to-amber-50/60 p-4 ring-1 ring-white md:block">
+          <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-primary">{t('spinTitle')}</h4>
+          <p className="mt-1 text-xs leading-relaxed text-text-muted">{displaySubtitle}</p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-white px-2 py-2.5 ring-1 ring-rose-100">
+              <p className="text-base font-extrabold text-primary">{config.pointBalance}</p>
+              <p className="text-[10px] font-medium text-text-muted">{t('spinPointsLabel')}</p>
+            </div>
+            <div className="rounded-xl bg-white px-2 py-2.5 ring-1 ring-amber-100">
+              <p className="text-base font-extrabold text-amber-700">{config.availableTickets}</p>
+              <p className="text-[10px] font-medium text-text-muted">{t('spinTicketsLabel')}</p>
+            </div>
+            <div className="rounded-xl bg-white px-2 py-2.5 ring-1 ring-stone-200">
+              <p className="text-base font-extrabold text-text">
+                {remainingSpins !== null ? remainingSpins : config.dailySpinLimit > 0 ? 0 : '∞'}
+              </p>
+              <p className="text-[10px] font-medium text-text-muted">{t('spinTurnsLeftLabel')}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-surface-muted/40 p-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-subtle">{t('spinPrizeListTitle', { defaultValue: 'Danh sách giải' })}</p>
+          <ul className="mt-3 space-y-2">
+            {config.prizes.map((prize, index) => (
+              <li key={prize.id} title={capitalizePrizeLabel(prize.label)} className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 ring-1 ring-border/60">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm shadow-sm ring-1 ring-white/70" style={{ backgroundColor: segmentFill(prize.color, index) }} aria-hidden="true">
+                  <span className="text-[#881337]">{prizeIcon(prize.prizeType)}</span>
+                </span>
+                <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-text">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white"
+                    style={{ backgroundColor: segmentColor(prize.color, index), boxShadow: `0 0 0 1px ${segmentColor(prize.color, index)}` }}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 truncate">{capitalizePrizeLabel(prize.label)}</span>
+                </span>
+                <span className="shrink-0 text-[11px] font-medium text-text-subtle">
+                  {prize.points > 0
+                    ? t('rewardPoints', { count: prize.points })
+                    : prize.spinTickets > 0
+                      ? t('rewardTickets', { count: prize.spinTickets })
+                      : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div ref={convertRef} className="rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50/80 to-white p-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <FiRefreshCw size={16} aria-hidden="true" />
             </span>
-            {config.dailySpinLimit > 0 && (
-              <span className="rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-600">
-                {t('spinDailyLimit', { used: config.spinsToday, max: config.dailySpinLimit })}
-              </span>
-            )}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-text">{t('spinConvertTitle')}</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-text-muted">
+                {t('spinConvertHint', {
+                  points: config.pointsPerTicket,
+                  max: config.maxTicketsPerDayFromPoints > 0 ? config.maxTicketsPerDayFromPoints : '∞',
+                })}
+              </p>
+            </div>
           </div>
 
-          {!canSpin && !spinning && config.availableTickets < 1 && (
-            <p className="mb-3 text-center text-xs text-amber-600">{t('spinNoTickets')}</p>
-          )}
-
-          {/* Đổi điểm thành vé */}
-          <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50/80 to-white p-4">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
-                <FiRefreshCw size={15} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-gray-800">{t('spinConvertTitle')}</p>
-                <p className="text-[11px] text-gray-500">
-                  {t('spinConvertHint', {
-                    points: config.pointsPerTicket,
-                    max: config.maxTicketsPerDayFromPoints > 0 ? config.maxTicketsPerDayFromPoints : '∞',
-                  })}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center gap-2">
-              <div className="flex items-center overflow-hidden rounded-xl border border-amber-200 bg-white">
-                <button
-                  type="button"
-                  onClick={() => setTicketsToConvert((value) => Math.max(1, value - 1))}
-                  disabled={converting || ticketsToConvert <= 1}
-                  className="px-2.5 py-2 text-sm font-bold text-amber-600 disabled:opacity-40"
-                  aria-label="-"
-                >
-                  −
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  max={Math.max(1, maxTickets)}
-                  value={ticketsToConvert}
-                  onChange={(event) =>
-                    setTicketsToConvert(
-                      Math.max(1, Math.min(Number(event.target.value) || 1, Math.max(1, maxTickets)))
-                    )
-                  }
-                  disabled={converting || maxTickets < 1}
-                  className="w-12 border-x border-amber-100 py-1.5 text-center text-sm font-semibold outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setTicketsToConvert((value) => Math.min(Math.max(1, maxTickets), value + 1))}
-                  disabled={converting || ticketsToConvert >= maxTickets}
-                  className="px-2.5 py-2 text-sm font-bold text-amber-600 disabled:opacity-40"
-                  aria-label="+"
-                >
-                  +
-                </button>
-              </div>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex h-11 items-center self-start overflow-hidden rounded-xl border border-amber-200 bg-white">
               <button
                 type="button"
-                onClick={handleConvert}
-                disabled={converting || maxTickets < 1}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:from-amber-600 hover:to-amber-700 disabled:opacity-50"
+                onClick={() => setTicketsToConvert((value) => Math.max(1, value - 1))}
+                disabled={converting || ticketsToConvert <= 1}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center text-base font-bold text-amber-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('decrease', { ns: 'common', defaultValue: 'Giảm' })}
               >
-                <FiRefreshCw className={converting ? 'animate-spin' : ''} />
-                {t('spinConvertButton', { points: ticketsToConvert * config.pointsPerTicket })}
+                -
+              </button>
+              <input
+                ref={convertInputRef}
+                type="number"
+                min={1}
+                max={Math.max(1, maxTickets)}
+                value={ticketsToConvert}
+                onChange={(event) =>
+                  setTicketsToConvert(
+                    Math.max(1, Math.min(Number(event.target.value) || 1, Math.max(1, maxTickets)))
+                  )
+                }
+                disabled={converting || maxTickets < 1}
+                className="h-full w-14 border-x border-amber-100 text-center text-sm font-semibold outline-none"
+                aria-label={t('spinTicketsCount', { count: ticketsToConvert })}
+              />
+              <button
+                type="button"
+                onClick={() => setTicketsToConvert((value) => Math.min(Math.max(1, maxTickets), value + 1))}
+                disabled={converting || ticketsToConvert >= maxTickets}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center text-base font-bold text-amber-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('increase', { ns: 'common', defaultValue: 'Tăng' })}
+              >
+                +
               </button>
             </div>
+            <button
+              type="button"
+              onClick={handleConvert}
+              disabled={converting || maxTickets < 1}
+              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-amber-600 hover:to-amber-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <FiRefreshCw className={converting ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+              {t('spinConvertButton', { points: ticketsToConvert * config.pointsPerTicket })}
+            </button>
           </div>
+        </div>
 
-          <SpinHistoryList refreshToken={historyVersion} />
-        </>
+        <SpinHistoryList refreshToken={historyVersion} />
+      </div>
+
+      {/* Mobile: CTA cố định đáy sheet, có safe-area */}
+      {config.enabled && (
+        <div className="loyalty-sticky-cta -mx-3.5 mt-4 px-3.5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:hidden">
+          {ctaButton}
+        </div>
       )}
+
+      {/* Popup kết quả quay: luôn hiển thị cho cả trúng quà lẫn không trúng */}
+      <SpinResultPopup
+        open={!!resultPopup}
+        result={resultPopup}
+        canSpinAgain={canSpin}
+        canConvert={canQuickConvert}
+        onSpinAgain={spinAgainFromPopup}
+        onConvert={convertFromPopup}
+        onClose={closeResultPopup}
+      />
+
+      {/* Popup Thể lệ: ảnh chương trình khổ lớn + mô tả */}
+      <WheelInfoPopup
+        open={infoOpen}
+        title={config.name || displayTitle}
+        subtitle={config.headerSubtitle || displaySubtitle}
+        imageUrl={bannerSrc || null}
+        onClose={() => setInfoOpen(false)}
+      />
     </div>
   );
 }

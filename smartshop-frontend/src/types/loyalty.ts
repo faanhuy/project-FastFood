@@ -86,6 +86,7 @@ export interface CheckInStatusDto {
   nextDayIndex: number;
   cycleDays: number;
   lastCheckInDate?: string | null;
+  nextCheckInAt?: string | null;
   nextReward?: CheckInDayRewardDto | null;
   rewards: CheckInDayRewardDto[];
 }
